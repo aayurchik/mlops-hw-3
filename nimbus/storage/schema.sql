@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS agent.chunks (
     source TEXT NOT NULL,
     content_hash TEXT NOT NULL,
     embedding_model TEXT NOT NULL,
-    embedding VECTOR(1536) NOT NULL,
+    embedding VECTOR(1024) NOT NULL,
     FOREIGN KEY (document_id, version)
         REFERENCES agent.documents(document_id, version)
         ON DELETE CASCADE);
@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS agent.memories (
     memory_id UUID PRIMARY KEY,
     user_id TEXT NOT NULL,
     fact TEXT NOT NULL,
-    embedding VECTOR(1536) NOT NULL,
+    embedding VECTOR(1024) NOT NULL,
     embedding_model TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ);
