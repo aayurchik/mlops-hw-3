@@ -1,0 +1,9 @@
+max_agent_steps: 6
+max_request_seconds: 60
+max_concurrent_requests: 8
+max_retries: 2
+domain_timeout: 5
+llm_timeout: 30
+embedding_timeout: 60
+confirmation_ttl_seconds: 600
+memory_top_k: 3

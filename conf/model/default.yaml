@@ -1,0 +1,12 @@
+llm:
+  base_url: ${oc.env:LLM_BASE_URL}
+  api_key: ${oc.env:LLM_API_KEY}
+  name: ${oc.env:LLM_MODEL}
+  temperature: 0
+  max_tokens: 1024
+
+embedding:
+  base_url: ${oc.env:EMBEDDING_BASE_URL}
+  api_key: ${oc.env:EMBEDDING_API_KEY}
+  name: ${oc.env:EMBEDDING_MODEL}
+  dimension: 1024

@@ -1,0 +1,4 @@
+knowledge: data/knowledge.jsonl
+service_state: data/service_state.json
+dev: data/cases_dev.jsonl
+eval: data/cases_eval.jsonl

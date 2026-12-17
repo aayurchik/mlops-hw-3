@@ -1,0 +1,9 @@
+defaults:
+  - data: default
+  - model: default
+  - retrieval: baseline
+  - runtime: default
+  - evaluation: default
+  - _self_
+
+version: baseline
