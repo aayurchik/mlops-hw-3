@@ -281,11 +281,11 @@ def deny_proposal(proposal_id, dialog_id, user):
 
     return {"status": "cancelled"}
 
-async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_start=None):
-    started = time.perf_counter()
+async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_start=None, request_id=None, started=None):
+    started = time.perf_counter() if started is None else started
     ttft = None
     user_id = user["user_id"]
-    request_id = start_request(dialog_id, user_id, cfg.version)
+    request_id = request_id or start_request(dialog_id, user_id, cfg.version)
 
     async def emit_text(chunk):
         nonlocal ttft

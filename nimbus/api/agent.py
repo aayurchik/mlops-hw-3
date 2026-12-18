@@ -12,6 +12,8 @@ import asyncio
 import json
 from fastapi.responses import StreamingResponse
 from nimbus.storage.state import ensure_dialog
+import time
+from nimbus.storage.state import start_request, fail_request, save_metrics
 
 @asynccontextmanager
 async def lifespan(app):
@@ -63,11 +65,17 @@ def sse(event, data):
 @app.post("/chat")
 async def chat(payload: ChatRequest, user: dict = Depends(authenticate)):
     dialog_id = str(payload.dialog_id)
+    user_id = user["user_id"]
+    started = time.perf_counter()
 
     try:
-        ensure_dialog(dialog_id, user["user_id"])
+        request_id = start_request(dialog_id, user_id, app.state.cfg.version)
     except PermissionError:
         raise HTTPException(403, "dialog_access_denied")
+    except RuntimeError as e:
+        if str(e) == "dialog_busy":
+            raise HTTPException(409, "dialog_busy")
+        raise
 
     async def generate():
         queue = asyncio.Queue(maxsize=64)
@@ -83,7 +91,8 @@ async def chat(payload: ChatRequest, user: dict = Depends(authenticate)):
                 async with app.state.semaphore:
                     result = await process_request(
                         payload.text, user, app.state.cfg, app.state.models,
-                        dialog_id, on_text=on_text, on_start=on_start)
+                        dialog_id, on_text=on_text, on_start=on_start,
+                        request_id=request_id, started=started)
 
                 for item in result.get("trace", []):
                     data = item["result"]
@@ -94,24 +103,14 @@ async def chat(payload: ChatRequest, user: dict = Depends(authenticate)):
                     await queue.put(sse("error", {"code": result["error"]}))
 
                 with get_connection() as conn:
-                    metrics = conn.execute("""
-                        select ttft_ms, total_ms from agent.requests
-                        where request_id = %s
-                    """, (result["request_id"],)).fetchone()
+                    metrics = conn.execute("select ttft_ms, total_ms from agent.requests where request_id = %s", (request_id,)).fetchone()
 
-                await queue.put(sse("finish", {
-                    "request_id": result["request_id"],
-                    "status": result["status"],
-                    **(metrics or {})
-                }))
+                await queue.put(sse("finish", {"request_id": request_id, "status": result["status"], **(metrics or {})}))
 
-            except RuntimeError as e:
-                code = "dialog_busy" if str(e) == "dialog_busy" else "agent_error"
-                await queue.put(sse("error", {"code": code}))
-                await queue.put(sse("finish", {"status": "failed"}))
             except Exception:
+                fail_request(request_id, user_id, "agent_error")
                 await queue.put(sse("error", {"code": "agent_error"}))
-                await queue.put(sse("finish", {"status": "failed"}))
+                await queue.put(sse("finish", {"request_id": request_id, "status": "failed"}))
 
             await queue.put(None)
 
@@ -125,10 +124,14 @@ async def chat(payload: ChatRequest, user: dict = Depends(authenticate)):
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+            with get_connection() as conn:
+                row = conn.execute("select status from agent.requests where request_id = %s", (request_id,)).fetchone()
+            if row and row["status"] == "running":
+                fail_request(request_id, user_id, "request_cancelled", "cancelled")
+                save_metrics(request_id, None, (time.perf_counter() - started) * 1000)
 
     return StreamingResponse(generate(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
-
 
 @app.post("/memories")
 async def remember(payload: MemoryRequest, user: dict = Depends(authenticate)):
