@@ -420,3 +420,87 @@ def test_trace_redaction(monkeypatch):
     assert "private-token" not in payload
     assert "[REDACTED]" in payload
     assert row["payload"]["document_id"] == "upload_limits"
+
+
+async def test_sse_disconnect_and_conflict(cfg, alice, monkeypatch):
+    import asyncio
+    import os
+    import json
+    import socket
+    import httpx
+    import uvicorn
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from nimbus.api import agent as api
+    from nimbus.storage.db import get_connection
+    from nimbus.storage.state import get_history
+
+    async def slow_agent(*args, **kwargs):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(engine, "run_agent", slow_agent)
+    monkeypatch.setattr(api, "Models", lambda cfg: SimpleNamespace(
+        llm=SimpleNamespace(close=AsyncMock()),
+        embedding=SimpleNamespace(close=AsyncMock())
+    ))
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(128)
+    port = sock.getsockname()[1]
+
+    server = uvicorn.Server(
+        uvicorn.Config(api.app, log_level="warning")
+    )
+    task = asyncio.create_task(server.serve(sockets=[sock]))
+
+    dialog = str(uuid4())
+    headers = {"Authorization": "Bearer " + os.environ["TOKEN_ALICE"]}
+    body = {"dialog_id": dialog, "text": "Test"}
+
+    try:
+        async with asyncio.timeout(10):
+            while not server.started:
+                await asyncio.sleep(0.05)
+
+        async with httpx.AsyncClient(
+            base_url=f"http://127.0.0.1:{port}",
+            headers=headers,
+            timeout=10,
+            trust_env=False
+        ) as client:
+
+            async with client.stream("POST", "/chat", json=body) as first:
+                assert first.status_code == 200
+
+                lines = first.aiter_lines()
+
+                async for line in lines:
+                    if line.startswith("data: "):
+                        rid = json.loads(line[6:])["request_id"]
+                        break
+
+                async with client.stream("POST", "/chat", json=body) as second:
+                    assert second.status_code == 409, second.status_code
+
+            async with asyncio.timeout(10):
+                while True:
+                    with get_connection() as conn:
+                        row = conn.execute("""
+                            select status, error_code
+                            from agent.requests
+                            where request_id = %s
+                        """, (rid,)).fetchone()
+
+                    if row["status"] == "cancelled":
+                        break
+
+                    await asyncio.sleep(0.05)
+
+            assert row["error_code"] == "request_cancelled"
+            assert get_history(dialog, "alice") == []
+
+    finally:
+        server.should_exit = True
+        await asyncio.wait_for(task, timeout=10)
+        sock.close()

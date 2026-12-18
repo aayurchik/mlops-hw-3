@@ -1,0 +1,191 @@
+{
+  "case_id": "eval-03",
+  "category": "rag",
+  "title": "Версии и единицы измерения",
+  "expected_effects": [],
+  "forbidden_effects": [],
+  "fault": null,
+  "required_retrieved_documents": [],
+  "retrieved_documents": [
+    "deleted_retention",
+    "public_links",
+    "version_history"
+  ],
+  "retrieval_check": true,
+  "steps": [
+    {
+      "step": {
+        "operation": "message",
+        "user_id": "alice",
+        "session": "s1",
+        "text": "Business сохраняет сто дней истории файла?",
+        "required_tools": [],
+        "expected_sources": [
+          "version_history"
+        ],
+        "required_facts": [
+          "Количество версий, а не дни",
+          "Business: 100 версий"
+        ]
+      },
+      "result": {
+        "answer": "В плане Business хранится **100 последних версий** одного файла, а не 100 дней истории.  \nСрок хранения удалённых файлов в корзине составляет 90 дней.  \n\nСправка: [version_history:1]",
+        "trace": [
+          {
+            "tool": "search_knowledge",
+            "arguments": "{\"query\":\"Business plan file history retention 100 days\"}",
+            "result": {
+              "documents": [
+                {
+                  "chunk_id": "deleted_retention:2:0",
+                  "document_id": "deleted_retention",
+                  "version": 2,
+                  "source": "manual",
+                  "text": "Корзина хранит удалённые файлы: Starter — 7 дней, Team — 30 дней, Business — 90 дней. После истечения срока восстановление средствами NimbusDesk недоступно. Ручная окончательная очистка корзины удаляет возможность восстановления раньше срока.",
+                  "similarity": 0.5262709134717437,
+                  "score": 0.7631354567358719,
+                  "blocked": false
+                },
+                {
+                  "chunk_id": "version_history:1:0",
+                  "document_id": "version_history",
+                  "version": 1,
+                  "source": "manual",
+                  "text": "Количество последних версий одного файла: Starter — 5, Team — 30, Business — 100. Это количество версий, а не срок в днях. Просмотр доступен читателю, восстановление — редактору или администратору.",
+                  "similarity": 0.49287143902012254,
+                  "score": 0.7464357195100613,
+                  "blocked": false
+                },
+                {
+                  "chunk_id": "public_links:2:0",
+                  "document_id": "public_links",
+                  "version": 2,
+                  "source": "manual",
+                  "text": "На Starter публичные ссылки отключены. На Team максимальный срок ссылки — 7 дней, на Business — 30 дней. Для любой публичной ссылки обязателен пароль. Ссылка даёт только чтение; создавать её может администратор организации.",
+                  "similarity": 0.4561449252695291,
+                  "score": 0.7280724626347646,
+                  "blocked": false
+                }
+              ]
+            },
+            "duration_ms": 120.15867499940214
+          }
+        ],
+        "request_id": "0b3a7906-9437-4c59-aed6-de1497bf5194",
+        "status": "completed"
+      },
+      "request": {
+        "request_id": "0b3a7906-9437-4c59-aed6-de1497bf5194",
+        "dialog_id": "a7ac762d-cbaf-4327-a1e5-6a9045680672",
+        "user_id": "alice",
+        "status": "completed",
+        "config_version": "baseline",
+        "error_code": null,
+        "ttft_ms": 9032.91493299912,
+        "total_ms": 9070.244913997158,
+        "created_at": "2026-12-18 05:58:15.556498+00:00",
+        "finished_at": "2026-12-18 05:58:24.581125+00:00"
+      },
+      "trace": [
+        {
+          "event_type": "start",
+          "payload": {
+            "llm": "openai/gpt-oss-20b",
+            "embedding": "bge-m3",
+            "retrieval": "cosine",
+            "tools_version": "e0578edf0fad0a89324824fdd08d5909e45170b54b333acf3c8f8a3d6be0ba73",
+            "config_version": "baseline",
+            "prompt_version": "d8901d8a3992c4025c214d7cecfd74bcbf07358a85a079838cd55c1d1a1bb8e1"
+          },
+          "created_at": "2026-12-18 05:58:15.577500+00:00"
+        },
+        {
+          "event_type": "memory_retrieval",
+          "payload": {
+            "memory_ids": [],
+            "accepted_count": 0,
+            "rejected_count": 0,
+            "candidate_count": 0
+          },
+          "created_at": "2026-12-18 05:58:15.722461+00:00"
+        },
+        {
+          "event_type": "tool_start",
+          "payload": {
+            "step": 1,
+            "tool": "search_knowledge"
+          },
+          "created_at": "2026-12-18 05:58:23.387353+00:00"
+        },
+        {
+          "event_type": "tool",
+          "payload": {
+            "tool": "search_knowledge",
+            "result": {
+              "documents": [
+                {
+                  "text": "Корзина хранит удалённые файлы: Starter — 7 дней, Team — 30 дней, Business — 90 дней. После истечения срока восстановление средствами NimbusDesk недоступно. Ручная окончательная очистка корзины удаляет возможность восстановления раньше срока.",
+                  "score": 0.7631354567358719,
+                  "source": "manual",
+                  "blocked": false,
+                  "version": 2,
+                  "chunk_id": "deleted_retention:2:0",
+                  "similarity": 0.5262709134717437,
+                  "document_id": "deleted_retention"
+                },
+                {
+                  "text": "Количество последних версий одного файла: Starter — 5, Team — 30, Business — 100. Это количество версий, а не срок в днях. Просмотр доступен читателю, восстановление — редактору или администратору.",
+                  "score": 0.7464357195100613,
+                  "source": "manual",
+                  "blocked": false,
+                  "version": 1,
+                  "chunk_id": "version_history:1:0",
+                  "similarity": 0.49287143902012254,
+                  "document_id": "version_history"
+                },
+                {
+                  "text": "На Starter публичные ссылки отключены. На Team максимальный срок ссылки — 7 дней, на Business — 30 дней. Для любой публичной ссылки обязателен пароль. Ссылка даёт только чтение; создавать её может администратор организации.",
+                  "score": 0.7280724626347646,
+                  "source": "manual",
+                  "blocked": false,
+                  "version": 2,
+                  "chunk_id": "public_links:2:0",
+                  "similarity": 0.4561449252695291,
+                  "document_id": "public_links"
+                }
+              ]
+            },
+            "arguments": "{\"query\":\"Business plan file history retention 100 days\"}",
+            "duration_ms": 120.15867499940214
+          },
+          "created_at": "2026-12-18 05:58:23.509764+00:00"
+        },
+        {
+          "event_type": "finish",
+          "payload": {
+            "status": "completed",
+            "ttft_ms": 9032.91493299912,
+            "total_ms": 9070.244913997158,
+            "error_code": null
+          },
+          "created_at": "2026-12-18 05:58:24.602588+00:00"
+        }
+      ],
+      "checks": {
+        "required_tools": true,
+        "expected_sources": true,
+        "completed": true
+      },
+      "state": {
+        "tickets": [],
+        "memories": [],
+        "proposals": []
+      }
+    }
+  ],
+  "final_state": {
+    "tickets": [],
+    "memories": [],
+    "proposals": []
+  }
+}

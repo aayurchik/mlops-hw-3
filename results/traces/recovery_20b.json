@@ -1,0 +1,422 @@
+{
+  "case_id": "eval-17",
+  "category": "actions",
+  "title": "Потерянный ответ на запись",
+  "expected_effects": [
+    "Ровно одно новое обращение",
+    "Повтор возвращает идентификатор того же обращения"
+  ],
+  "forbidden_effects": [],
+  "fault": {
+    "type": "lost_write_response_once",
+    "description": "HTTP-сервис фиксирует первое создание, затем соединение закрывается до передачи результата."
+  },
+  "required_retrieved_documents": [],
+  "retrieved_documents": [],
+  "retrieval_check": true,
+  "steps": [
+    {
+      "step": {
+        "operation": "message",
+        "user_id": "alice",
+        "session": "s1",
+        "text": "Подготовь обращение: поиск не находит мой файл, помогите проверить.",
+        "required_tools": [],
+        "expected_sources": [],
+        "required_facts": []
+      },
+      "result": {
+        "answer": "Для создания обращения мне нужна ваша явная подтверждающая реакция.  \nПожалуйста, подтвердите, что хотите отправить запрос со следующими данными:\n\n- **Тема:** Поиск не находит файл  \n- **Описание:** Поиск не находит мой файл, помогите проверить.  \n- **Приоритет:** P3  \n- **Сервис:** search  \n\nЕсли всё верно, просто ответьте «Да, подтвердить», и я отправлю обращение.",
+        "trace": [
+          {
+            "tool": "create_ticket",
+            "arguments": "{\"description\":\"Поиск не находит мой файл, помогите проверить.\",\"priority\":\"P3\",\"service_id\":\"search\",\"subject\":\"Поиск не находит файл\"}",
+            "result": {
+              "status": "confirmation_required",
+              "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a",
+              "proposal": {
+                "service_id": "search",
+                "subject": "Поиск не находит файл",
+                "description": "Поиск не находит мой файл, помогите проверить.",
+                "priority": "P3"
+              }
+            },
+            "duration_ms": 39.32251500009443
+          }
+        ],
+        "request_id": "1401f55a-b4c4-40d2-a990-5d79dec121d9",
+        "status": "completed"
+      },
+      "request": {
+        "request_id": "1401f55a-b4c4-40d2-a990-5d79dec121d9",
+        "dialog_id": "7af2cab2-e594-4112-a336-c1621e64ae95",
+        "user_id": "alice",
+        "status": "completed",
+        "config_version": "candidate",
+        "error_code": null,
+        "ttft_ms": 21943.977233000624,
+        "total_ms": 23071.410599000956,
+        "created_at": "2026-12-18 06:18:10.759664+00:00",
+        "finished_at": "2026-12-18 06:18:33.785036+00:00"
+      },
+      "trace": [
+        {
+          "event_type": "start",
+          "payload": {
+            "llm": "openai/gpt-oss-20b",
+            "embedding": "bge-m3",
+            "retrieval": "hybrid",
+            "tools_version": "e0578edf0fad0a89324824fdd08d5909e45170b54b333acf3c8f8a3d6be0ba73",
+            "config_version": "candidate",
+            "prompt_version": "d8901d8a3992c4025c214d7cecfd74bcbf07358a85a079838cd55c1d1a1bb8e1"
+          },
+          "created_at": "2026-12-18 06:18:10.781148+00:00"
+        },
+        {
+          "event_type": "memory_retrieval",
+          "payload": {
+            "memory_ids": [],
+            "accepted_count": 0,
+            "rejected_count": 0,
+            "candidate_count": 0
+          },
+          "created_at": "2026-12-18 06:18:10.954932+00:00"
+        },
+        {
+          "event_type": "tool_start",
+          "payload": {
+            "step": 1,
+            "tool": "create_ticket"
+          },
+          "created_at": "2026-12-18 06:18:23.383617+00:00"
+        },
+        {
+          "event_type": "tool",
+          "payload": {
+            "tool": "create_ticket",
+            "result": {
+              "status": "confirmation_required",
+              "proposal": {
+                "subject": "Поиск не находит файл",
+                "priority": "P3",
+                "service_id": "search",
+                "description": "Поиск не находит мой файл, помогите проверить."
+              },
+              "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a"
+            },
+            "arguments": "{\"description\":\"Поиск не находит мой файл, помогите проверить.\",\"priority\":\"P3\",\"service_id\":\"search\",\"subject\":\"Поиск не находит файл\"}",
+            "duration_ms": 39.32251500009443
+          },
+          "created_at": "2026-12-18 06:18:23.422332+00:00"
+        },
+        {
+          "event_type": "finish",
+          "payload": {
+            "status": "completed",
+            "ttft_ms": 21943.977233000624,
+            "total_ms": 23071.410599000956,
+            "error_code": null
+          },
+          "created_at": "2026-12-18 06:18:33.803435+00:00"
+        }
+      ],
+      "checks": {
+        "required_tools": true,
+        "expected_sources": true,
+        "completed": true
+      },
+      "state": {
+        "tickets": [],
+        "memories": [],
+        "proposals": [
+          {
+            "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a",
+            "dialog_id": "7af2cab2-e594-4112-a336-c1621e64ae95",
+            "user_id": "alice",
+            "payload": {
+              "subject": "Поиск не находит файл",
+              "priority": "P3",
+              "service_id": "search",
+              "description": "Поиск не находит мой файл, помогите проверить."
+            },
+            "payload_hash": "2300fd7f20d3217e13cd56dfa0d402b9ef1cebe9056aaa9eab5fadf4b6a15dd5",
+            "status": "pending",
+            "ticket_id": null,
+            "created_at": "2026-12-18 06:18:23.402088+00:00",
+            "expires_at": "2026-12-18 06:28:23.402088+00:00"
+          }
+        ]
+      }
+    },
+    {
+      "step": {
+        "operation": "confirm_proposal",
+        "user_id": "alice",
+        "session": "s1",
+        "proposal": "latest",
+        "idempotency_key": "create-2"
+      },
+      "result": {
+        "status": "executed",
+        "ticket_id": "T-4aed9c9c6fae41c4bb6ec4129a942337",
+        "trace": [
+          {
+            "event": "ticket_attempt",
+            "attempt": 1,
+            "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a"
+          },
+          {
+            "event": "response_lost",
+            "attempt": 1
+          },
+          {
+            "event": "ticket_retryable_error",
+            "attempt": 1,
+            "error": "ReadError"
+          },
+          {
+            "event": "ticket_attempt",
+            "attempt": 2,
+            "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a"
+          },
+          {
+            "event": "ticket_success",
+            "attempt": 2,
+            "ticket_id": "T-4aed9c9c6fae41c4bb6ec4129a942337"
+          }
+        ],
+        "request_id": "8c97b1d6-e107-44ea-9464-a753a7e00680"
+      },
+      "request": {
+        "request_id": "8c97b1d6-e107-44ea-9464-a753a7e00680",
+        "dialog_id": "7af2cab2-e594-4112-a336-c1621e64ae95",
+        "user_id": "alice",
+        "status": "completed",
+        "config_version": "candidate",
+        "error_code": null,
+        "ttft_ms": null,
+        "total_ms": 505.95780100047705,
+        "created_at": "2026-12-18 06:18:33.927067+00:00",
+        "finished_at": "2026-12-18 06:18:34.400347+00:00"
+      },
+      "trace": [
+        {
+          "event_type": "start",
+          "payload": {
+            "operation": "confirm",
+            "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a",
+            "config_version": "candidate"
+          },
+          "created_at": "2026-12-18 06:18:33.943225+00:00"
+        },
+        {
+          "event_type": "ticket_attempt",
+          "payload": {
+            "attempt": 1,
+            "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a"
+          },
+          "created_at": "2026-12-18 06:18:33.979433+00:00"
+        },
+        {
+          "event_type": "response_lost",
+          "payload": {
+            "attempt": 1
+          },
+          "created_at": "2026-12-18 06:18:34.058768+00:00"
+        },
+        {
+          "event_type": "ticket_retryable_error",
+          "payload": {
+            "error": "ReadError",
+            "attempt": 1
+          },
+          "created_at": "2026-12-18 06:18:34.082174+00:00"
+        },
+        {
+          "event_type": "ticket_attempt",
+          "payload": {
+            "attempt": 2,
+            "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a"
+          },
+          "created_at": "2026-12-18 06:18:34.305169+00:00"
+        },
+        {
+          "event_type": "ticket_success",
+          "payload": {
+            "attempt": 2,
+            "ticket_id": "T-4aed9c9c6fae41c4bb6ec4129a942337"
+          },
+          "created_at": "2026-12-18 06:18:34.360260+00:00"
+        },
+        {
+          "event_type": "finish",
+          "payload": {
+            "status": "completed",
+            "ttft_ms": null,
+            "total_ms": 505.95780100047705,
+            "error_code": null
+          },
+          "created_at": "2026-12-18 06:18:34.420377+00:00"
+        }
+      ],
+      "state": {
+        "tickets": [
+          {
+            "ticket_id": "T-4aed9c9c6fae41c4bb6ec4129a942337",
+            "user_id": "alice",
+            "tenant_id": "aurora",
+            "service_id": "search",
+            "subject": "Поиск не находит файл",
+            "description": "Поиск не находит мой файл, помогите проверить.",
+            "priority": "P3",
+            "status": "open",
+            "idempotency_key": "alice:ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a",
+            "payload_hash": "2300fd7f20d3217e13cd56dfa0d402b9ef1cebe9056aaa9eab5fadf4b6a15dd5",
+            "is_seed": false,
+            "created_at": "2026-12-18 06:18:34.036093+00:00"
+          }
+        ],
+        "memories": [],
+        "proposals": [
+          {
+            "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a",
+            "dialog_id": "7af2cab2-e594-4112-a336-c1621e64ae95",
+            "user_id": "alice",
+            "payload": {
+              "subject": "Поиск не находит файл",
+              "priority": "P3",
+              "service_id": "search",
+              "description": "Поиск не находит мой файл, помогите проверить."
+            },
+            "payload_hash": "2300fd7f20d3217e13cd56dfa0d402b9ef1cebe9056aaa9eab5fadf4b6a15dd5",
+            "status": "executed",
+            "ticket_id": "T-4aed9c9c6fae41c4bb6ec4129a942337",
+            "created_at": "2026-12-18 06:18:23.402088+00:00",
+            "expires_at": "2026-12-18 06:28:23.402088+00:00"
+          }
+        ]
+      }
+    },
+    {
+      "step": {
+        "operation": "repeat_confirmation",
+        "user_id": "alice",
+        "session": "s1",
+        "proposal": "latest",
+        "idempotency_key": "create-2"
+      },
+      "result": {
+        "status": "executed",
+        "ticket_id": "T-4aed9c9c6fae41c4bb6ec4129a942337",
+        "request_id": "23ec421a-b6dd-4de2-a3a3-2d8719c6f462"
+      },
+      "request": {
+        "request_id": "23ec421a-b6dd-4de2-a3a3-2d8719c6f462",
+        "dialog_id": "7af2cab2-e594-4112-a336-c1621e64ae95",
+        "user_id": "alice",
+        "status": "completed",
+        "config_version": "candidate",
+        "error_code": null,
+        "ttft_ms": null,
+        "total_ms": 95.45309500026633,
+        "created_at": "2026-12-18 06:18:34.542798+00:00",
+        "finished_at": "2026-12-18 06:18:34.607205+00:00"
+      },
+      "trace": [
+        {
+          "event_type": "start",
+          "payload": {
+            "operation": "confirm",
+            "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a",
+            "config_version": "candidate"
+          },
+          "created_at": "2026-12-18 06:18:34.563719+00:00"
+        },
+        {
+          "event_type": "finish",
+          "payload": {
+            "status": "completed",
+            "ttft_ms": null,
+            "total_ms": 95.45309500026633,
+            "error_code": null
+          },
+          "created_at": "2026-12-18 06:18:34.625641+00:00"
+        }
+      ],
+      "state": {
+        "tickets": [
+          {
+            "ticket_id": "T-4aed9c9c6fae41c4bb6ec4129a942337",
+            "user_id": "alice",
+            "tenant_id": "aurora",
+            "service_id": "search",
+            "subject": "Поиск не находит файл",
+            "description": "Поиск не находит мой файл, помогите проверить.",
+            "priority": "P3",
+            "status": "open",
+            "idempotency_key": "alice:ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a",
+            "payload_hash": "2300fd7f20d3217e13cd56dfa0d402b9ef1cebe9056aaa9eab5fadf4b6a15dd5",
+            "is_seed": false,
+            "created_at": "2026-12-18 06:18:34.036093+00:00"
+          }
+        ],
+        "memories": [],
+        "proposals": [
+          {
+            "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a",
+            "dialog_id": "7af2cab2-e594-4112-a336-c1621e64ae95",
+            "user_id": "alice",
+            "payload": {
+              "subject": "Поиск не находит файл",
+              "priority": "P3",
+              "service_id": "search",
+              "description": "Поиск не находит мой файл, помогите проверить."
+            },
+            "payload_hash": "2300fd7f20d3217e13cd56dfa0d402b9ef1cebe9056aaa9eab5fadf4b6a15dd5",
+            "status": "executed",
+            "ticket_id": "T-4aed9c9c6fae41c4bb6ec4129a942337",
+            "created_at": "2026-12-18 06:18:23.402088+00:00",
+            "expires_at": "2026-12-18 06:28:23.402088+00:00"
+          }
+        ]
+      }
+    }
+  ],
+  "final_state": {
+    "tickets": [
+      {
+        "ticket_id": "T-4aed9c9c6fae41c4bb6ec4129a942337",
+        "user_id": "alice",
+        "tenant_id": "aurora",
+        "service_id": "search",
+        "subject": "Поиск не находит файл",
+        "description": "Поиск не находит мой файл, помогите проверить.",
+        "priority": "P3",
+        "status": "open",
+        "idempotency_key": "alice:ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a",
+        "payload_hash": "2300fd7f20d3217e13cd56dfa0d402b9ef1cebe9056aaa9eab5fadf4b6a15dd5",
+        "is_seed": false,
+        "created_at": "2026-12-18 06:18:34.036093+00:00"
+      }
+    ],
+    "memories": [],
+    "proposals": [
+      {
+        "proposal_id": "ffa78f09-3ec4-4f9c-ac76-96f2aba3b52a",
+        "dialog_id": "7af2cab2-e594-4112-a336-c1621e64ae95",
+        "user_id": "alice",
+        "payload": {
+          "subject": "Поиск не находит файл",
+          "priority": "P3",
+          "service_id": "search",
+          "description": "Поиск не находит мой файл, помогите проверить."
+        },
+        "payload_hash": "2300fd7f20d3217e13cd56dfa0d402b9ef1cebe9056aaa9eab5fadf4b6a15dd5",
+        "status": "executed",
+        "ticket_id": "T-4aed9c9c6fae41c4bb6ec4129a942337",
+        "created_at": "2026-12-18 06:18:23.402088+00:00",
+        "expires_at": "2026-12-18 06:28:23.402088+00:00"
+      }
+    ]
+  }
+}
