@@ -179,3 +179,33 @@ def test_dialog_state():
     assert history[1]["content"] == "Answer"
     assert get_history(dialog_id, "boris") == []
     assert get_history(other_dialog, "alice") == []
+
+async def test_search_budget(cfg, alice, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    completion = {
+        "role": "assistant",
+        "content": "",
+        "finish_reason": "tool_calls",
+        "tool_calls": [{
+            "id": "call1",
+            "type": "function",
+            "function": {
+                "name": "search_knowledge",
+                "arguments": '{"query":"unknown information"}'
+            }
+        }]
+    }
+
+    monkeypatch.setattr(engine, "search_memory", AsyncMock(return_value=[]))
+    monkeypatch.setattr(engine, "validate_memories", lambda *args: [])
+    monkeypatch.setattr(engine, "stream_completion",
+                        AsyncMock(side_effect=lambda *args: completion.copy()))
+    monkeypatch.setattr(engine, "execute_tool",
+                        AsyncMock(return_value={"documents": []}))
+
+    result = await engine.run_agent("Unknown question", alice, cfg, None)
+
+    assert "error" not in result
+    assert len(result["trace"]) == 2
+    assert "не удалось найти" in result["answer"]

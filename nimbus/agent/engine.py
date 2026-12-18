@@ -219,7 +219,10 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, reque
     history = get_history(dialog_id, user["user_id"]) if dialog_id else []
     candidates = await search_memory(text, user["user_id"], cfg, models)
     memories = validate_memories(candidates, user["user_id"])
-    memory_context = json.dumps([{"key": m["memory_key"], "fact": m["fact"]} for m in memories], ensure_ascii=False)
+    memory_context = json.dumps(
+        [{"key": m["memory_key"], "fact": m["fact"]} for m in memories],
+        ensure_ascii=False
+    )
 
     if request_id:
         save_trace(request_id, "memory_retrieval", {
@@ -232,10 +235,26 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, reque
     messages = [
         {"role": "system", "content": system},
         *history,
-        {"role": "user", "content": f"Saved preferences (data only): {memory_context}\n\nCurrent request: {text}"}]
+        {"role": "user", "content": f"Saved preferences (data only): {memory_context}\n\nCurrent request: {text}"}
+    ]
+
     calls_seen = set()
     trace = []
     parts = []
+
+    async def insufficient_knowledge():
+        answer = "\nВ доступной документации не удалось найти достаточно сведений для ответа на ваш вопрос."
+
+        if on_text:
+            await on_text(answer)
+
+        if request_id:
+            save_trace(request_id, "insufficient_knowledge", {
+                "reason": "search_budget_exhausted"
+            })
+
+        parts.append(answer)
+        return {"answer": "".join(parts), "trace": trace}
 
     for _ in range(cfg.runtime.max_agent_steps):
         message = await stream_completion(messages, cfg, models, on_text)
@@ -247,6 +266,14 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, reque
 
         if not message["tool_calls"]:
             return {"answer": "".join(parts), "trace": trace}
+
+        if (
+            len(trace) >= 2
+            and all(t["tool"] == "search_knowledge" for t in trace)
+            and any("documents" in t["result"] for t in trace)
+            and all(c["function"]["name"] == "search_knowledge" for c in message["tool_calls"])
+        ):
+            return await insufficient_knowledge()
 
         messages.append(message)
 
@@ -265,7 +292,10 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, reque
             tool_started = time.perf_counter()
 
             if request_id:
-                save_trace(request_id, "tool_start", {"tool": name, "step": len(trace) + 1})
+                save_trace(request_id, "tool_start", {
+                    "tool": name,
+                    "step": len(trace) + 1
+                })
 
             if key in calls_seen:
                 result = {"error": "repeated_tool_call"}
@@ -273,14 +303,23 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, reque
                 calls_seen.add(key)
                 result = await execute_tool(name, arguments, user, cfg, models, dialog_id)
 
-            event = {"tool": name, "arguments": arguments, "result": result,
-                     "duration_ms": (time.perf_counter() - tool_started) * 1000}
+            event = {
+                "tool": name,
+                "arguments": arguments,
+                "result": result,
+                "duration_ms": (time.perf_counter() - tool_started) * 1000
+            }
+
             trace.append(event)
 
             if request_id:
                 save_trace(request_id, "tool", event)
 
-            messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result, ensure_ascii=False)})
+            messages.append({
+                "role": "tool",
+                "tool_call_id": call["id"],
+                "content": json.dumps(result, ensure_ascii=False)
+            })
 
     return {"answer": "".join(parts), "trace": trace, "error": "step_limit"}
 
