@@ -264,14 +264,16 @@ def create_proposal(args, user, dialog_id, cfg):
 
     with get_connection() as conn:
         conn.execute("""
-            insert into agent.proposals
-            (proposal_id, dialog_id, user_id, payload, payload_hash, status, expires_at)
+            update agent.proposals set status = 'cancelled'
+            where dialog_id = %s and user_id = %s and status = 'pending'
+        """, (dialog_id, user["user_id"]))
+
+        conn.execute("""
+            insert into agent.proposals (proposal_id, dialog_id, user_id, payload, payload_hash, status, expires_at)
             values (%s, %s, %s, %s, %s, 'pending', now() + %s * interval '1 second')
-        """, (proposal_id, dialog_id, user["user_id"], Jsonb(args), payload_hash,
-              cfg.runtime.confirmation_ttl_seconds))
+        """, (proposal_id, dialog_id, user["user_id"], Jsonb(args), payload_hash, cfg.runtime.confirmation_ttl_seconds))
 
     return {"status": "confirmation_required", "proposal_id": proposal_id, "proposal": args}
-
 async def confirm_proposal(proposal_id, dialog_id, user, cfg, simulate_lost_response=False, request_id=None):
     trace = []
 
