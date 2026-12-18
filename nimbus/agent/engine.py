@@ -385,6 +385,7 @@ def deny_proposal(proposal_id, dialog_id, user):
 
 async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_start=None, request_id=None, started=None):
     started = time.perf_counter() if started is None else started
+    deadline = started + cfg.runtime.max_request_seconds
     ttft = None
     user_id = user["user_id"]
     request_id = request_id or start_request(dialog_id, user_id, cfg.version)
@@ -406,7 +407,11 @@ async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_s
             "tools_version": hashlib.sha256(json.dumps(TOOLS, sort_keys=True).encode()).hexdigest()
         })
 
-        async with asyncio.timeout(cfg.runtime.max_request_seconds):
+        remaining = deadline - time.perf_counter()
+        if remaining <= 0:
+            raise TimeoutError
+
+        async with asyncio.timeout(remaining):
             if on_start:
                 await on_start(request_id)
             result = await run_agent(text, user, cfg, models, dialog_id, emit_text, request_id=request_id)
@@ -426,8 +431,11 @@ async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_s
         return {"request_id": request_id, "status": "failed", "error": "request_timeout"}
 
     except asyncio.CancelledError:
-        fail_request(request_id, user_id, "request_cancelled", "cancelled")
-        save_trace(request_id, "error", {"code": "request_cancelled"})
+        expired = time.perf_counter() >= deadline
+        error = "request_timeout" if expired else "request_cancelled"
+        status = "failed" if expired else "cancelled"
+        fail_request(request_id, user_id, error, status)
+        save_trace(request_id, "error", {"code": error})
         raise
 
     except Exception as e:
@@ -438,8 +446,9 @@ async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_s
     finally:
         finish_trace(request_id, ttft, (time.perf_counter() - started) * 1000)
 
-async def process_confirmation(proposal_id, dialog_id, user, cfg, simulate_lost_response=False):
-    started = time.perf_counter()
+async def process_confirmation(proposal_id, dialog_id, user, cfg, simulate_lost_response=False, started=None):
+    started = time.perf_counter() if started is None else started
+    deadline = started + cfg.runtime.max_request_seconds
     user_id = user["user_id"]
     request_id = start_request(dialog_id, user_id, cfg.version)
 
@@ -450,7 +459,11 @@ async def process_confirmation(proposal_id, dialog_id, user, cfg, simulate_lost_
             "config_version": cfg.version
         })
 
-        async with asyncio.timeout(cfg.runtime.max_request_seconds):
+        remaining = deadline - time.perf_counter()
+        if remaining <= 0:
+            raise TimeoutError
+
+        async with asyncio.timeout(remaining):
             result = await confirm_proposal(proposal_id, dialog_id, user, cfg, simulate_lost_response=simulate_lost_response, request_id=request_id)
 
         if result.get("error"):
@@ -462,8 +475,11 @@ async def process_confirmation(proposal_id, dialog_id, user, cfg, simulate_lost_
         return {**result, "request_id": request_id}
 
     except asyncio.CancelledError:
-        fail_request(request_id, user_id, "request_cancelled", "cancelled")
-        save_trace(request_id, "error", {"code": "request_cancelled"})
+        expired = time.perf_counter() >= deadline
+        error = "request_timeout" if expired else "request_cancelled"
+        status = "failed" if expired else "cancelled"
+        fail_request(request_id, user_id, error, status)
+        save_trace(request_id, "error", {"code": error})
         raise
 
     except Exception as e:

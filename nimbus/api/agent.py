@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from nimbus.storage.state import ensure_dialog
 import time
 from nimbus.storage.state import start_request, fail_request, save_metrics
+from nimbus.storage.state import finish_trace, save_trace
 
 @asynccontextmanager
 async def lifespan(app):
@@ -61,12 +62,12 @@ def new_dialog(user: dict = Depends(authenticate)):
 
 def sse(event, data):
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
-
 @app.post("/chat")
 async def chat(payload: ChatRequest, user: dict = Depends(authenticate)):
     dialog_id = str(payload.dialog_id)
     user_id = user["user_id"]
     started = time.perf_counter()
+    timeout = app.state.cfg.runtime.max_request_seconds
 
     try:
         request_id = start_request(dialog_id, user_id, app.state.cfg.version)
@@ -77,45 +78,60 @@ async def chat(payload: ChatRequest, user: dict = Depends(authenticate)):
             raise HTTPException(409, "dialog_busy")
         raise
 
+    def terminate(code, status="failed"):
+        with get_connection() as conn:
+            row = conn.execute("select status from agent.requests where request_id = %s", (request_id,)).fetchone()
+
+        if row and row["status"] == "running":
+            fail_request(request_id, user_id, code, status)
+            save_trace(request_id, "error", {"code": code})
+            finish_trace(request_id, None, (time.perf_counter() - started) * 1000)
+
     async def generate():
         queue = asyncio.Queue(maxsize=64)
-
-        async def on_start(request_id):
-            await queue.put(sse("start", {"request_id": request_id}))
 
         async def on_text(text):
             await queue.put(sse("text", {"text": text}))
 
         async def worker():
             try:
-                async with app.state.semaphore:
-                    result = await process_request(
-                        payload.text, user, app.state.cfg, app.state.models,
-                        dialog_id, on_text=on_text, on_start=on_start,
-                        request_id=request_id, started=started)
+                remaining = max(0, timeout - (time.perf_counter() - started))
+
+                async with asyncio.timeout(remaining):
+                    async with app.state.semaphore:
+                        result = await process_request(
+                            payload.text, user, app.state.cfg, app.state.models,
+                            dialog_id, on_text=on_text,
+                            request_id=request_id, started=started)
 
                 for item in result.get("trace", []):
                     data = item["result"]
-                    if data.get("status") == "confirmation_required":
+                    if result["status"] == "completed" and data.get("status") == "confirmation_required":
                         await queue.put(sse("proposal", data))
 
                 if result.get("error"):
                     await queue.put(sse("error", {"code": result["error"]}))
 
-                with get_connection() as conn:
-                    metrics = conn.execute("select ttft_ms, total_ms from agent.requests where request_id = %s", (request_id,)).fetchone()
-
-                await queue.put(sse("finish", {"request_id": request_id, "status": result["status"], **(metrics or {})}))
+            except TimeoutError:
+                terminate("request_timeout")
+                await queue.put(sse("error", {"code": "request_timeout"}))
 
             except Exception:
-                fail_request(request_id, user_id, "agent_error")
+                terminate("agent_error")
                 await queue.put(sse("error", {"code": "agent_error"}))
-                await queue.put(sse("finish", {"request_id": request_id, "status": "failed"}))
 
+            with get_connection() as conn:
+                row = conn.execute("""
+                    select status, ttft_ms, total_ms
+                    from agent.requests where request_id = %s
+                """, (request_id,)).fetchone()
+
+            await queue.put(sse("finish", {"request_id": request_id, **row}))
             await queue.put(None)
 
         task = asyncio.create_task(worker())
         try:
+            yield sse("start", {"request_id": request_id})
             while True:
                 event = await queue.get()
                 if event is None:
@@ -124,11 +140,7 @@ async def chat(payload: ChatRequest, user: dict = Depends(authenticate)):
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
-            with get_connection() as conn:
-                row = conn.execute("select status from agent.requests where request_id = %s", (request_id,)).fetchone()
-            if row and row["status"] == "running":
-                fail_request(request_id, user_id, "request_cancelled", "cancelled")
-                save_metrics(request_id, None, (time.perf_counter() - started) * 1000)
+            terminate("request_cancelled", "cancelled")
 
     return StreamingResponse(generate(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -153,11 +165,22 @@ def forget(memory_id: UUID, user: dict = Depends(authenticate)):
 
 @app.post("/dialogs/{dialog_id}/proposals/{proposal_id}/confirm")
 async def confirm(dialog_id: UUID, proposal_id: UUID, user=Depends(authenticate)):
+    started = time.perf_counter()
+
     try:
-        async with app.state.semaphore:
-            return await process_confirmation(str(proposal_id), str(dialog_id), user, app.state.cfg)
+        async with asyncio.timeout(app.state.cfg.runtime.max_request_seconds):
+            async with app.state.semaphore:
+                result = await process_confirmation(str(proposal_id), str(dialog_id), user, app.state.cfg, started=started)
+                if result.get("error") == "request_timeout":
+                    raise HTTPException(504, "request_timeout")
+                return result
+
+    except TimeoutError:
+        raise HTTPException(504, "request_timeout")
+
     except PermissionError:
         raise HTTPException(403, "dialog_access_denied")
+
     except RuntimeError as e:
         if str(e) == "dialog_busy":
             raise HTTPException(409, "dialog_busy")
