@@ -26,7 +26,7 @@ logs:
 	docker compose logs -f
 
 test:
-	docker compose run --rm --no-deps agent pytest -q
+	docker compose run --rm --no-deps -e POSTGRES_DB=nimbusdesk_test agent python -m pytest -q
 
 validate:
 	python3 tools/validate_data.py

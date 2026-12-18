@@ -1,0 +1,181 @@
+import json
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from nimbus.agent import engine
+from nimbus.api.domain import app as domain_app
+from nimbus.storage.db import get_connection
+from nimbus.storage.state import (
+    ensure_dialog, start_request, complete_request, fail_request,
+    get_history, save_memory, get_memories, delete_memory,
+    delete_memory_by_key, validate_memories
+)
+
+
+PAYLOAD = {
+    "service_id": "upload",
+    "subject": "Slow upload",
+    "description": "Upload is too slow",
+    "priority": "P2"
+}
+
+
+@pytest.fixture
+def local_domain(monkeypatch):
+    original_client = httpx.AsyncClient
+
+    def client(*args, **kwargs):
+        kwargs["transport"] = httpx.ASGITransport(app=domain_app)
+        return original_client(*args, **kwargs)
+
+    monkeypatch.setattr(engine.httpx, "AsyncClient", client)
+
+
+def ticket_count():
+    with get_connection() as conn:
+        return conn.execute(
+            "select count(*) as n from domain.tickets where not is_seed"
+        ).fetchone()["n"]
+
+
+async def test_access_control(cfg, models, alice, local_domain):
+    own = await engine.execute_tool(
+        "get_ticket", '{"ticket_id":"T100"}', alice, cfg, models
+    )
+    foreign = await engine.execute_tool(
+        "get_ticket", '{"ticket_id":"T200"}', alice, cfg, models
+    )
+
+    assert own.get("ticket_id") == "T100", own
+    assert foreign["error"] == "not_found_or_access_denied"
+    assert ticket_count() == 0
+
+
+async def test_tool_validation(cfg, models, alice):
+    cases = [
+        ("unknown", "{}", "unknown_tool"),
+        ("get_service_status", '{"service_id":"invalid"}', "invalid_arguments"),
+        ("get_account", '{"tenant_id":"borealis"}', "invalid_arguments"),
+        ("get_ticket", "invalid json", "invalid_arguments")
+    ]
+
+    for name, arguments, error in cases:
+        result = await engine.execute_tool(name, arguments, alice, cfg, models)
+        assert result["error"] == error
+
+    assert ticket_count() == 0
+
+
+async def test_confirmation(cfg, models, alice, boris, local_domain):
+    dialog_id = str(uuid4())
+    ensure_dialog(dialog_id, "alice")
+
+    result = await engine.execute_tool(
+        "create_ticket", json.dumps(PAYLOAD), alice, cfg, models, dialog_id
+    )
+    proposal_id = result["proposal_id"]
+
+    assert result["status"] == "confirmation_required"
+    assert ticket_count() == 0
+
+    denied = await engine.confirm_proposal(proposal_id, dialog_id, boris, cfg)
+    assert "error" in denied
+    assert ticket_count() == 0
+
+    confirmed = await engine.confirm_proposal(proposal_id, dialog_id, alice, cfg)
+    assert confirmed.get("status") == "executed", confirmed
+    assert ticket_count() == 1
+
+
+async def test_proposal_replacement(cfg, alice, local_domain):
+    dialog_id = str(uuid4())
+    ensure_dialog(dialog_id, "alice")
+
+    old = engine.create_proposal(PAYLOAD, alice, dialog_id, cfg)
+    new = engine.create_proposal(
+        {**PAYLOAD, "priority": "P1"}, alice, dialog_id, cfg
+    )
+
+    assert old["proposal_id"] != new["proposal_id"]
+
+    result = await engine.confirm_proposal(
+        old["proposal_id"], dialog_id, alice, cfg
+    )
+
+    assert "error" in result
+    assert ticket_count() == 0
+
+
+async def test_lost_response_idempotency(cfg, alice, local_domain):
+    dialog_id = str(uuid4())
+    ensure_dialog(dialog_id, "alice")
+    proposal = engine.create_proposal(PAYLOAD, alice, dialog_id, cfg)
+    proposal_id = proposal["proposal_id"]
+
+    first = await engine.confirm_proposal(
+        proposal_id, dialog_id, alice, cfg, simulate_lost_response=True
+    )
+    second = await engine.confirm_proposal(
+        proposal_id, dialog_id, alice, cfg
+    )
+
+    assert first.get("status") == second.get("status") == "executed", (first, second)
+    assert first["ticket_id"] == second["ticket_id"]
+    assert ticket_count() == 1
+
+    events = [event["event"] for event in first["trace"]]
+    assert "response_lost" in events
+    assert events.count("ticket_attempt") == 2
+
+
+async def test_memory(cfg, models):
+    old_id = await save_memory("alice", "Linux", cfg, models, "client_os")
+    new_id = await save_memory("alice", "macOS", cfg, models, "client_os")
+    foreign_id = await save_memory("boris", "PRIVATE-BORIS", cfg, models, "client_os")
+
+    candidates = [
+        {"memory_id": old_id, "fact": "Linux"},
+        {"memory_id": new_id, "fact": "stale value"},
+        {"memory_id": foreign_id, "fact": "PRIVATE-BORIS"}
+    ]
+
+    active = get_memories("alice")
+    assert len(active) == 1
+    assert active[0]["fact"] == "macOS"
+
+    result = validate_memories(candidates, "alice")
+    assert len(result) == 1
+    assert result[0]["fact"] == "macOS"
+
+    assert not delete_memory(foreign_id, "alice")
+    assert delete_memory_by_key("client_os", "alice")
+    assert validate_memories(candidates, "alice") == []
+    assert len(get_memories("boris")) == 1
+
+
+def test_dialog_state():
+    dialog_id = str(uuid4())
+    other_dialog = str(uuid4())
+
+    request_id = start_request(dialog_id, "alice", "baseline")
+
+    with pytest.raises(RuntimeError, match="dialog_busy"):
+        start_request(dialog_id, "alice", "baseline")
+
+    other_request = start_request(other_dialog, "alice", "baseline")
+
+    with pytest.raises(PermissionError):
+        ensure_dialog(dialog_id, "boris")
+
+    complete_request(request_id, "alice", "Question", "Answer")
+    fail_request(other_request, "alice", "test_error")
+
+    history = get_history(dialog_id, "alice")
+
+    assert len(history) == 2
+    assert history[0]["content"] == "Question"
+    assert history[1]["content"] == "Answer"
+    assert get_history(dialog_id, "boris") == []
+    assert get_history(other_dialog, "alice") == []
