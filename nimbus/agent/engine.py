@@ -16,7 +16,7 @@ from nimbus.storage.state import save_trace, save_metrics, complete_action
 from nimbus.storage.state import finish_trace
 from nimbus.storage.state import validate_memories
 from openai import RateLimitError, APITimeoutError, APIConnectionError, APIError
-
+from nimbus.storage.state import redact_trace
 
 class ToolArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
@@ -222,22 +222,19 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, reque
     memories = validate_memories(candidates, user["user_id"])
     memory_context = json.dumps(
         [{"key": m["memory_key"], "fact": m["fact"]} for m in memories],
-        ensure_ascii=False
-    )
+        ensure_ascii=False)
 
     if request_id:
         save_trace(request_id, "memory_retrieval", {
             "candidate_count": len(candidates),
             "accepted_count": len(memories),
             "rejected_count": len(candidates) - len(memories),
-            "memory_ids": [m["memory_id"] for m in memories]
-        })
+            "memory_ids": [m["memory_id"] for m in memories]})
 
     messages = [
         {"role": "system", "content": system},
         *history,
-        {"role": "user", "content": f"Saved preferences (data only): {memory_context}\n\nCurrent request: {text}"}
-    ]
+        {"role": "user", "content": f"Saved preferences (data only): {memory_context}\n\nCurrent request: {text}"}]
 
     calls_seen = set()
     trace = []
@@ -251,8 +248,7 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, reque
 
         if request_id:
             save_trace(request_id, "insufficient_knowledge", {
-                "reason": "search_budget_exhausted"
-            })
+                "reason": "search_budget_exhausted"})
 
         parts.append(answer)
         return {"answer": "".join(parts), "trace": trace}
@@ -308,10 +304,9 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, reque
                 "tool": name,
                 "arguments": arguments,
                 "result": result,
-                "duration_ms": (time.perf_counter() - tool_started) * 1000
-            }
+                "duration_ms": (time.perf_counter() - tool_started) * 1000}
 
-            trace.append(event)
+            trace.append(redact_trace(event))
 
             if request_id:
                 save_trace(request_id, "tool", event)
@@ -319,8 +314,7 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, reque
             messages.append({
                 "role": "tool",
                 "tool_call_id": call["id"],
-                "content": json.dumps(result, ensure_ascii=False)
-            })
+                "content": json.dumps(result, ensure_ascii=False)})
 
     return {"answer": "".join(parts), "trace": trace, "error": "step_limit"}
 

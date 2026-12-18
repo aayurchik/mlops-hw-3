@@ -2,6 +2,8 @@ from uuid import uuid4
 from psycopg.errors import UniqueViolation
 from nimbus.storage.db import get_connection
 from psycopg.types.json import Jsonb
+import os
+import re
 
 def ensure_dialog(dialog_id, user_id):
     with get_connection() as conn:
@@ -128,12 +130,55 @@ async def search_memory(query, user_id, cfg, models):
             limit %s
         """, (str(vector), user_id, cfg.model.embedding.name, cfg.runtime.memory_top_k)).fetchall()
 
+def redact_trace(payload):
+    secrets = sorted({
+        value
+        for key, value in os.environ.items()
+        if value and (
+            key.startswith("TOKEN_")
+            or key in {
+                "LLM_API_KEY",
+                "EMBEDDING_API_KEY",
+                "DOMAIN_API_TOKEN",
+                "POSTGRES_PASSWORD"
+            }
+        )
+    }, key=len, reverse=True)
+
+    def clean(value):
+        if isinstance(value, dict):
+            return {
+                key: "[REDACTED]" if key.lower() in {
+                    "authorization", "api_key", "access_token",
+                    "token", "password"
+                } else clean(item)
+                for key, item in value.items()
+            }
+
+        if isinstance(value, (list, tuple)):
+            return [clean(item) for item in value]
+
+        if isinstance(value, str):
+            for secret in secrets:
+                value = value.replace(secret, "[REDACTED]")
+
+            return re.sub(
+                r"(?i)\bBearer\s+[^\s\"']+",
+                "Bearer [REDACTED]",
+                value
+            )
+
+        return value
+
+    return clean(payload)
+
+
 def save_trace(request_id, event_type, payload):
     with get_connection() as conn:
         conn.execute("""
             insert into agent.traces (request_id, event_type, payload)
             values (%s, %s, %s)
-        """, (request_id, event_type, Jsonb(payload)))
+        """, (request_id, event_type, Jsonb(redact_trace(payload))))
 
 
 def save_metrics(request_id, ttft_ms, total_ms):

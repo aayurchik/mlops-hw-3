@@ -389,3 +389,34 @@ async def test_reindex_removes_old_version(cfg, models, tmp_path, monkeypatch):
                 delete from agent.documents
                 where document_id = 'test_reindex'
             """)
+
+
+def test_trace_redaction(monkeypatch):
+    import json
+    from nimbus.storage.state import start_request, save_trace
+    from nimbus.storage.db import get_connection
+
+    secret = "test-secret-123456"
+    monkeypatch.setenv("LLM_API_KEY", secret)
+
+    rid = start_request(str(uuid4()), "alice", "baseline")
+
+    save_trace(rid, "test", {
+        "arguments": f"example {secret}",
+        "headers": {"Authorization": "Bearer private-token"},
+        "nested": [{"value": secret}],
+        "document_id": "upload_limits"
+    })
+
+    with get_connection() as conn:
+        row = conn.execute("""
+            select payload from agent.traces
+            where request_id = %s and event_type = 'test'
+        """, (rid,)).fetchone()
+
+    payload = json.dumps(row["payload"])
+
+    assert secret not in payload
+    assert "private-token" not in payload
+    assert "[REDACTED]" in payload
+    assert row["payload"]["document_id"] == "upload_limits"
