@@ -209,3 +209,31 @@ async def test_search_budget(cfg, alice, monkeypatch):
     assert "error" not in result
     assert len(result["trace"]) == 2
     assert "не удалось найти" in result["answer"]
+
+
+async def test_provider_errors(cfg, models, alice, monkeypatch):
+    import httpx
+    from unittest.mock import AsyncMock
+    from openai import RateLimitError, APITimeoutError, APIConnectionError, APIError
+
+    request = httpx.Request("POST", "https://example.com")
+    response = httpx.Response(429, request=request)
+
+    errors = [
+        (RateLimitError("quota", response=response, body=None), "provider_rate_limit"),
+        (APITimeoutError(request=request), "provider_timeout"),
+        (APIConnectionError(request=request), "provider_connection_error"),
+        (APIError("API failure", request=request, body=None), "provider_error")
+    ]
+
+    for exception, expected in errors:
+        monkeypatch.setattr(
+            engine, "run_agent", AsyncMock(side_effect=exception)
+        )
+
+        result = await engine.process_request(
+            "Test", alice, cfg, models, str(uuid4())
+        )
+
+        assert result["status"] == "failed"
+        assert result["error"] == expected

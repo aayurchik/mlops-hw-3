@@ -15,6 +15,7 @@ import time
 from nimbus.storage.state import save_trace, save_metrics, complete_action
 from nimbus.storage.state import finish_trace
 from nimbus.storage.state import validate_memories
+from openai import RateLimitError, APITimeoutError, APIConnectionError, APIError
 
 
 class ToolArgs(BaseModel):
@@ -339,6 +340,7 @@ def create_proposal(args, user, dialog_id, cfg):
         """, (proposal_id, dialog_id, user["user_id"], Jsonb(args), payload_hash, cfg.runtime.confirmation_ttl_seconds))
 
     return {"status": "confirmation_required", "proposal_id": proposal_id, "proposal": args}
+
 async def confirm_proposal(proposal_id, dialog_id, user, cfg, simulate_lost_response=False, request_id=None):
     trace = []
 
@@ -488,9 +490,28 @@ async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_s
         raise
 
     except Exception as e:
-        fail_request(request_id, user_id, "agent_error")
-        save_trace(request_id, "error", {"code": "agent_error", "type": type(e).__name__})
-        return {"request_id": request_id, "status": "failed", "error": "agent_error"}
+        if isinstance(e, RateLimitError):
+            error = "provider_rate_limit"
+        elif isinstance(e, APITimeoutError):
+            error = "provider_timeout"
+        elif isinstance(e, APIConnectionError):
+            error = "provider_connection_error"
+        elif isinstance(e, APIError):
+            error = "provider_error"
+        else:
+            error = "agent_error"
+
+        fail_request(request_id, user_id, error)
+        save_trace(request_id, "error", {
+            "code": error,
+            "type": type(e).__name__
+        })
+
+        return {
+            "request_id": request_id,
+            "status": "failed",
+            "error": error
+        }
 
     finally:
         finish_trace(request_id, ttft, (time.perf_counter() - started) * 1000)
