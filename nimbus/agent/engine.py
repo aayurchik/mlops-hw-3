@@ -32,7 +32,7 @@ class StatusArgs(ToolArgs):
 
 
 class TicketArgs(ToolArgs):
-    ticket_id: str = Field(min_length=1, max_length=128)
+    ticket_id: str = Field(pattern=r"^T(?:[0-9]+|-[a-f0-9]{32})$", max_length=128)
 
 
 class CreateTicketArgs(StatusArgs):
@@ -40,6 +40,76 @@ class CreateTicketArgs(StatusArgs):
     description: str = Field(min_length=1, max_length=4000)
     priority: Literal["P1", "P2", "P3", "P4"]
 
+class ToolResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class DocumentResult(ToolResult):
+    chunk_id: str
+    document_id: str
+    version: int
+    source: str
+    text: str
+    similarity: float
+    score: float
+
+
+class SearchResult(ToolResult):
+    documents: list[DocumentResult]
+
+
+class AccountResult(ToolResult):
+    tenant_id: str
+    name: str
+    plan: str
+    region: str
+    storage_used_gib: float
+    storage_limit_gib: float
+
+
+class StatusResult(ToolResult):
+    service_id: Literal["upload", "auth", "search"]
+    region: str
+    status: str
+    incident_id: str | None
+    description: str
+
+
+class TicketResult(ToolResult):
+    ticket_id: str
+    user_id: str
+    tenant_id: str
+    service_id: Literal["upload", "auth", "search"]
+    subject: str
+    description: str
+    priority: Literal["P1", "P2", "P3", "P4"]
+    status: str
+
+
+class ProposalResult(ToolResult):
+    status: Literal["confirmation_required"]
+    proposal_id: str
+    proposal: CreateTicketArgs
+
+
+class ErrorResult(ToolResult):
+    error: str
+
+
+RESULT_SCHEMAS = {
+    "search_knowledge": SearchResult,
+    "get_account": AccountResult,
+    "get_service_status": StatusResult,
+    "get_ticket": TicketResult,
+    "create_ticket": ProposalResult}
+
+
+def validate_result(name, result):
+    try:
+        schema = ErrorResult if "error" in result else RESULT_SCHEMAS[name]
+        return schema.model_validate(result).model_dump(mode="json")
+    except (ValidationError, TypeError, KeyError):
+        return {"error": "invalid_tool_result"}
 
 TOOL_SPECS = {"search_knowledge": (SearchArgs, "Search current public documentation for product rules and instructions"),
     "get_account": (AccountArgs, "Get the current user's organization plan and storage quota"),
@@ -61,16 +131,18 @@ async def execute_tool(name, arguments, user, cfg, models, dialog_id=None):
 
     if name == "search_knowledge":
         rows = await search_knowledge(args["query"], cfg, models)
-        return {"documents": rows}
+        return validate_result(name, {"documents": rows})
 
     if name == "create_ticket":
         if not dialog_id:
             return {"error": "dialog_required"}
-        return create_proposal(args, user, dialog_id, cfg)
+        return validate_result(name, create_proposal(args, user, dialog_id, cfg))
 
-    paths = {"get_account": "/account",
+    paths = {
+        "get_account": "/account",
         "get_service_status": f"/services/{args.get('service_id', '')}",
-        "get_ticket": f"/tickets/{args.get('ticket_id', '')}"}
+        "get_ticket": f"/tickets/{args.get('ticket_id', '')}"
+    }
     token = os.environ[f"TOKEN_{user['user_id'].upper()}"]
 
     try:
@@ -81,9 +153,21 @@ async def execute_tool(name, arguments, user, cfg, models, dialog_id=None):
             return {"error": "not_found_or_access_denied"}
         if response.status_code != 200:
             return {"error": "domain_error"}
-        return response.json()
+
+        result = validate_result(name, response.json())
+
+        if name in ("get_account", "get_ticket") and "error" not in result:
+            if result["tenant_id"] != user["tenant_id"]:
+                return {"error": "not_found_or_access_denied"}
+            if name == "get_ticket" and result["user_id"] != user["user_id"]:
+                return {"error": "not_found_or_access_denied"}
+
+        return result
+
     except httpx.RequestError:
         return {"error": "domain_unavailable"}
+    except ValueError:
+        return {"error": "invalid_tool_result"}
 
 
 async def stream_completion(messages, cfg, models, on_text=None):
