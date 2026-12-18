@@ -35,6 +35,7 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 5432
+      CONFIG: ${CONFIG:-baseline}
       DOMAIN_BASE_URL: http://domain:8001
     ports:
       - "127.0.0.1:8000:8000"
