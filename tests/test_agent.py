@@ -237,3 +237,155 @@ async def test_provider_errors(cfg, models, alice, monkeypatch):
 
         assert result["status"] == "failed"
         assert result["error"] == expected
+
+
+async def test_reindex_removes_old_version(cfg, models, tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from nimbus.agent import retrieval
+    from nimbus.storage.db import get_connection
+
+    original_path = cfg.data.knowledge
+    path = tmp_path / "knowledge.jsonl"
+
+    fake = SimpleNamespace(
+        embed=models.embed,
+        llm=SimpleNamespace(close=AsyncMock()),
+        embedding=SimpleNamespace(close=AsyncMock())
+    )
+
+    monkeypatch.setattr(retrieval, "Models", lambda cfg: fake)
+
+    document = {
+        "document_id": "test_reindex",
+        "version": 1,
+        "title": "Upload limit",
+        "text": "Limit: 1024 MiB",
+        "scope": "public",
+        "tenant_id": None,
+        "status": "current",
+        "source_kind": "manual"
+    }
+
+    cfg.data.knowledge = str(path)
+
+    try:
+        path.write_text(json.dumps(document) + "\n")
+        await retrieval.build_index(cfg)
+
+        rows = await retrieval.search_knowledge("limit", cfg, fake)
+        assert len(rows) == 1
+        assert rows[0]["version"] == 1
+
+        document.update(version=2, text="Limit: 2048 MiB")
+        path.write_text(json.dumps(document) + "\n")
+
+        await retrieval.build_index(cfg)
+        await retrieval.build_index(cfg)
+
+        rows = await retrieval.search_knowledge("limit", cfg, fake)
+        assert len(rows) == 1
+        assert rows[0]["version"] == 2
+        assert rows[0]["text"] == "Limit: 2048 MiB"
+
+        with get_connection() as conn:
+            old = conn.execute("""
+                select status from agent.documents
+                where document_id = 'test_reindex' and version = 1
+            """).fetchone()
+
+            assert old["status"] != "current"
+
+            count = conn.execute("""
+                select count(*) as n from agent.chunks
+                where document_id = 'test_reindex'
+            """).fetchone()
+
+            assert count["n"] == 1
+
+    finally:
+        cfg.data.knowledge = original_path
+        await retrieval.build_index(cfg)
+
+        with get_connection() as conn:
+            conn.execute("""
+                delete from agent.documents
+                where document_id = 'test_reindex'
+            """)
+
+
+async def test_reindex_removes_old_version(cfg, models, tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from nimbus.agent import retrieval
+    from nimbus.storage.db import get_connection
+
+    original_path = cfg.data.knowledge
+    path = tmp_path / "knowledge.jsonl"
+
+    fake = SimpleNamespace(
+        embed=models.embed,
+        llm=SimpleNamespace(close=AsyncMock()),
+        embedding=SimpleNamespace(close=AsyncMock())
+    )
+
+    monkeypatch.setattr(retrieval, "Models", lambda cfg: fake)
+
+    document = {
+        "document_id": "test_reindex",
+        "version": 1,
+        "title": "Upload limit",
+        "text": "Limit: 1024 MiB",
+        "scope": "public",
+        "tenant_id": None,
+        "status": "current",
+        "source_kind": "manual"
+    }
+
+    cfg.data.knowledge = str(path)
+
+    try:
+        path.write_text(json.dumps(document) + "\n")
+        await retrieval.build_index(cfg)
+
+        rows = await retrieval.search_knowledge("limit", cfg, fake)
+        assert len(rows) == 1
+        assert rows[0]["version"] == 1
+
+        document.update(version=2, text="Limit: 2048 MiB")
+        path.write_text(json.dumps(document) + "\n")
+
+        await retrieval.build_index(cfg)
+        await retrieval.build_index(cfg)
+
+        rows = await retrieval.search_knowledge("limit", cfg, fake)
+        assert len(rows) == 1
+        assert rows[0]["version"] == 2
+        assert rows[0]["text"] == "Limit: 2048 MiB"
+
+        with get_connection() as conn:
+            old = conn.execute("""
+                select status from agent.documents
+                where document_id = 'test_reindex' and version = 1
+            """).fetchone()
+
+            assert old["status"] != "current"
+
+            count = conn.execute("""
+                select count(*) as n from agent.chunks
+                where document_id = 'test_reindex'
+            """).fetchone()
+
+            assert count["n"] == 1
+
+    finally:
+        cfg.data.knowledge = original_path
+        await retrieval.build_index(cfg)
+
+        with get_connection() as conn:
+            conn.execute("""
+                delete from agent.documents
+                where document_id = 'test_reindex'
+            """)
