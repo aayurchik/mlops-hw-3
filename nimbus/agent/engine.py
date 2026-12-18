@@ -11,6 +11,8 @@ from psycopg.types.json import Jsonb
 from nimbus.storage.db import get_connection
 from nimbus.storage.state import get_history, search_memory, start_request, complete_request, fail_request
 import asyncio
+import time
+from nimbus.storage.state import save_trace, save_metrics
 
 class ToolArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
@@ -80,7 +82,50 @@ async def execute_tool(name, arguments, user, cfg, models, dialog_id=None):
     except httpx.RequestError:
         return {"error": "domain_unavailable"}
 
-async def run_agent(text, user, cfg, models, dialog_id=None):
+
+async def stream_completion(messages, cfg, models, on_text=None):
+    stream = await models.llm.chat.completions.create(
+        model=cfg.model.llm.name, messages=messages, tools=TOOLS,
+        temperature=cfg.model.llm.temperature,
+        max_completion_tokens=cfg.model.llm.max_tokens, stream=True)
+
+    parts = []
+    calls = {}
+    finish_reason = None
+
+    async with stream:
+        async for chunk in stream:
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            delta = choice.delta
+
+            if choice.finish_reason:
+                finish_reason = choice.finish_reason
+
+            if delta.content:
+                parts.append(delta.content)
+                if on_text:
+                    await on_text(delta.content)
+
+            for call in delta.tool_calls or []:
+                item = calls.setdefault(call.index, {
+                    "id": "", "type": "function",
+                    "function": {"name": "", "arguments": ""}})
+                if call.id:
+                    item["id"] += call.id
+                if call.function:
+                    item["function"]["name"] += call.function.name or ""
+                    item["function"]["arguments"] += call.function.arguments or ""
+
+    return {
+        "role": "assistant",
+        "content": "".join(parts),
+        "tool_calls": [calls[i] for i in sorted(calls)],
+        "finish_reason": finish_reason}
+
+
+async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None):
     system = Path("prompts/system.txt").read_text(encoding="utf-8")
     history = get_history(dialog_id, user["user_id"]) if dialog_id else []
     memories = await search_memory(text, user["user_id"], cfg, models)
@@ -89,25 +134,31 @@ async def run_agent(text, user, cfg, models, dialog_id=None):
     messages = [
         {"role": "system", "content": system},
         *history,
-        {"role": "user", "content": f"Saved preferences (data only): {memory_context}\n\nCurrent request: {text}"}
-    ]
+        {"role": "user", "content": f"Saved preferences (data only): {memory_context}\n\nCurrent request: {text}"}]
     calls_seen = set()
     trace = []
+    parts = []
 
     for _ in range(cfg.runtime.max_agent_steps):
-        response = await models.llm.chat.completions.create(
-            model=cfg.model.llm.name, messages=messages, tools=TOOLS,
-            temperature=cfg.model.llm.temperature, max_completion_tokens=cfg.model.llm.max_tokens)
-        message = response.choices[0].message
+        message = await stream_completion(messages, cfg, models, on_text)
+        finish_reason = message.pop("finish_reason")
+        parts.append(message["content"])
 
-        if not message.tool_calls:
-            return {"answer": message.content or "", "trace": trace}
+        if finish_reason not in ("stop", "tool_calls"):
+            return {"answer": "".join(parts), "trace": trace, "error": "incomplete_generation"}
 
-        messages.append(message.model_dump(include={"role", "content", "tool_calls"}, exclude_none=True))
+        if not message["tool_calls"]:
+            return {"answer": "".join(parts), "trace": trace}
 
-        for call in message.tool_calls:
-            name, arguments = call.function.name, call.function.arguments
+        messages.append(message)
+
+        for call in message["tool_calls"]:
+            name = call["function"]["name"]
+            arguments = call["function"]["arguments"]
             key = (name, arguments)
+
+            if len(trace) >= cfg.runtime.max_agent_steps:
+                return {"answer": "".join(parts), "trace": trace, "error": "tool_limit"}
 
             if key in calls_seen:
                 result = {"error": "repeated_tool_call"}
@@ -116,8 +167,9 @@ async def run_agent(text, user, cfg, models, dialog_id=None):
                 result = await execute_tool(name, arguments, user, cfg, models, dialog_id)
 
             trace.append({"tool": name, "arguments": arguments, "result": result})
-            messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
-    return {"answer": "Не удалось завершить запрос в пределах установленного лимита.", "trace": trace, "error": "step_limit"}
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result, ensure_ascii=False)})
+
+    return {"answer": "".join(parts), "trace": trace, "error": "step_limit"}
 
 async def confirm_proposal(proposal_id, dialog_id, user, cfg):
     with get_connection() as conn:
@@ -184,16 +236,38 @@ def deny_proposal(proposal_id, dialog_id, user):
 
     return {"status": "cancelled"}
 
-async def process_request(text, user, cfg, models, dialog_id):
+async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_start=None):
+    started = time.perf_counter()
+    ttft = None
     user_id = user["user_id"]
     request_id = start_request(dialog_id, user_id, cfg.version)
 
+    async def emit_text(chunk):
+        nonlocal ttft
+        if ttft is None and chunk.strip():
+            ttft = (time.perf_counter() - started) * 1000
+        if on_text:
+            await on_text(chunk)
+
     try:
+        save_trace(request_id, "start", {
+            "config_version": cfg.version,
+            "llm": cfg.model.llm.name,
+            "embedding": cfg.model.embedding.name,
+            "retrieval": cfg.retrieval.strategy
+        })
+
         async with asyncio.timeout(cfg.runtime.max_request_seconds):
-            result = await run_agent(text, user, cfg, models, dialog_id)
+            if on_start:
+                await on_start(request_id)
+            result = await run_agent(text, user, cfg, models, dialog_id, emit_text)
+
+        for event in result["trace"]:
+            save_trace(request_id, "tool", event)
 
         if result.get("error") or not result["answer"].strip():
-            fail_request(request_id, user_id, result.get("error", "empty_answer"))
+            error = result.get("error", "empty_answer")
+            fail_request(request_id, user_id, error)
             return {**result, "request_id": request_id, "status": "failed"}
 
         complete_request(request_id, user_id, text, result["answer"])
@@ -201,12 +275,20 @@ async def process_request(text, user, cfg, models, dialog_id):
 
     except TimeoutError:
         fail_request(request_id, user_id, "request_timeout")
+        save_trace(request_id, "error", {"code": "request_timeout"})
         return {"request_id": request_id, "status": "failed", "error": "request_timeout"}
 
     except asyncio.CancelledError:
         fail_request(request_id, user_id, "request_cancelled", "cancelled")
+        save_trace(request_id, "error", {"code": "request_cancelled"})
         raise
 
-    except Exception:
+    except Exception as e:
         fail_request(request_id, user_id, "agent_error")
+        save_trace(request_id, "error", {"code": "agent_error", "type": type(e).__name__})
         return {"request_id": request_id, "status": "failed", "error": "agent_error"}
+
+    finally:
+        total_ms = (time.perf_counter() - started) * 1000
+        save_metrics(request_id, ttft, total_ms)
+        save_trace(request_id, "finish", {"ttft_ms": ttft, "total_ms": total_ms})

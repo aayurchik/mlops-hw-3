@@ -1,7 +1,7 @@
 from uuid import uuid4
 from psycopg.errors import UniqueViolation
 from nimbus.storage.db import get_connection
-
+from psycopg.types.json import Jsonb
 
 def ensure_dialog(dialog_id, user_id):
     with get_connection() as conn:
@@ -111,3 +111,18 @@ async def search_memory(query, user_id, cfg, models):
             order by similarity desc, memory_id
             limit %s
         """, (str(vector), user_id, cfg.model.embedding.name, cfg.runtime.memory_top_k)).fetchall()
+
+def save_trace(request_id, event_type, payload):
+    with get_connection() as conn:
+        conn.execute("""
+            insert into agent.traces (request_id, event_type, payload)
+            values (%s, %s, %s)
+        """, (request_id, event_type, Jsonb(payload)))
+
+
+def save_metrics(request_id, ttft_ms, total_ms):
+    with get_connection() as conn:
+        conn.execute("""
+            update agent.requests set ttft_ms = %s, total_ms = %s
+            where request_id = %s
+        """, (ttft_ms, total_ms, request_id))

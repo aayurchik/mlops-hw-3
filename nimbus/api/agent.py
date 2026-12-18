@@ -8,12 +8,16 @@ from nimbus.models import Models
 from nimbus.agent.engine import process_request, confirm_proposal, deny_proposal
 from nimbus.storage.state import save_memory, get_memories, delete_memory
 from nimbus.storage.db import get_connection
-
+import asyncio
+import json
+from fastapi.responses import StreamingResponse
+from nimbus.storage.state import ensure_dialog
 
 @asynccontextmanager
 async def lifespan(app):
     app.state.cfg = load_config()
     app.state.models = Models(app.state.cfg)
+    app.state.semaphore = asyncio.Semaphore(app.state.cfg.runtime.max_concurrent_requests)
     with get_connection() as conn:
         conn.execute("""
             update agent.requests
@@ -53,17 +57,77 @@ def new_dialog(user: dict = Depends(authenticate)):
     ensure_dialog(dialog_id, user["user_id"])
     return {"dialog_id": dialog_id}
 
+def sse(event, data):
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
 
 @app.post("/chat")
 async def chat(payload: ChatRequest, user: dict = Depends(authenticate)):
+    dialog_id = str(payload.dialog_id)
+
     try:
-        return await process_request(payload.text, user, app.state.cfg, app.state.models, str(payload.dialog_id))
+        ensure_dialog(dialog_id, user["user_id"])
     except PermissionError:
         raise HTTPException(403, "dialog_access_denied")
-    except RuntimeError as e:
-        if str(e) == "dialog_busy":
-            raise HTTPException(409, "dialog_busy")
-        raise
+
+    async def generate():
+        queue = asyncio.Queue(maxsize=64)
+
+        async def on_start(request_id):
+            await queue.put(sse("start", {"request_id": request_id}))
+
+        async def on_text(text):
+            await queue.put(sse("text", {"text": text}))
+
+        async def worker():
+            try:
+                async with app.state.semaphore:
+                    result = await process_request(
+                        payload.text, user, app.state.cfg, app.state.models,
+                        dialog_id, on_text=on_text, on_start=on_start)
+
+                for item in result.get("trace", []):
+                    data = item["result"]
+                    if data.get("status") == "confirmation_required":
+                        await queue.put(sse("proposal", data))
+
+                if result.get("error"):
+                    await queue.put(sse("error", {"code": result["error"]}))
+
+                with get_connection() as conn:
+                    metrics = conn.execute("""
+                        select ttft_ms, total_ms from agent.requests
+                        where request_id = %s
+                    """, (result["request_id"],)).fetchone()
+
+                await queue.put(sse("finish", {
+                    "request_id": result["request_id"],
+                    "status": result["status"],
+                    **(metrics or {})
+                }))
+
+            except RuntimeError as e:
+                code = "dialog_busy" if str(e) == "dialog_busy" else "agent_error"
+                await queue.put(sse("error", {"code": code}))
+                await queue.put(sse("finish", {"status": "failed"}))
+            except Exception:
+                await queue.put(sse("error", {"code": "agent_error"}))
+                await queue.put(sse("finish", {"status": "failed"}))
+
+            await queue.put(None)
+
+        task = asyncio.create_task(worker())
+        try:
+            while True:
+                event = await queue.get()
+                if event is None:
+                    break
+                yield event
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    return StreamingResponse(generate(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/memories")
