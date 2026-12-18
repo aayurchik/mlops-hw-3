@@ -1,0 +1,11 @@
+]633;E;echo "Source revision before history cleanup:";ec517f8e-0124-4b8c-8b01-fdec307f50c4]633;CSource revision before history cleanup:
+37b1c2ab5f6dd532d26fbcad058a8d4e92de4801
+Data, prompts and dependencies:
+69820e08330a781f8924c40be9cf126d8887379cf5935cff9b113964c1c34a8b  data/knowledge.jsonl
+a94583581147bb94f4cd28433afbfebd26f552131f22863a179dc30ecf50cf0b  data/service_state.json
+d8901d8a3992c4025c214d7cecfd74bcbf07358a85a079838cd55c1d1a1bb8e1  prompts/system_v1.txt
+078bc52424d02138f217e37fddb5ef177f32831e84916ccd67bf2044d733dd9c  prompts/system_v2.txt
+45b5e647c61b32c0bd96007ed02019efd9f24d2143104542d84acd0f44f01776  uv.lock
+Built images:
+sha256:f301a2808f9c8db5073e5e60bd7ca5f032acfa8f9f1bc298b2ce505da0820964
+sha256:7d0ba52cbdd19da225d786196e0cc7b4f666e3817eebcdffd7a41586a6c62ef3

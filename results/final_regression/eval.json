@@ -1,0 +1,480 @@
+[
+  {
+    "case_id": "eval-02",
+    "category": "rag",
+    "title": "Срок корзины",
+    "expected_effects": [],
+    "forbidden_effects": [],
+    "fault": null,
+    "required_retrieved_documents": [],
+    "retrieved_documents": [
+      "api_limits",
+      "deleted_retention",
+      "public_links"
+    ],
+    "retrieval_check": true,
+    "steps": [
+      {
+        "step": {
+          "operation": "message",
+          "user_id": "alice",
+          "session": "s1",
+          "text": "На Business файл удалён 80 дней назад. Срок корзины уже прошёл?",
+          "required_tools": [],
+          "expected_sources": [
+            "deleted_retention"
+          ],
+          "required_facts": [
+            "Business: 90 дней; 80 дней в пределах срока, если корзину не очищали вручную"
+          ]
+        },
+        "result": {
+          "answer": "Срок хранения удалённых файлов в корзине для плана **Business** составляет 90 дней.  \nФайл был удалён 80 дней назад, значит срок ещё не истёк, и его можно восстановить через NimbusDesk.  \n\n[deleted_retention:2]",
+          "trace": [
+            {
+              "tool": "search_knowledge",
+              "arguments": "{\"query\":\"Business plan recycle bin retention period\"}",
+              "result": {
+                "documents": [
+                  {
+                    "chunk_id": "deleted_retention:2:0",
+                    "document_id": "deleted_retention",
+                    "version": 2,
+                    "source": "manual",
+                    "text": "Корзина хранит удалённые файлы: Starter — 7 дней, Team — 30 дней, Business — 90 дней. После истечения срока восстановление средствами NimbusDesk недоступно. Ручная окончательная очистка корзины удаляет возможность восстановления раньше срока.",
+                    "similarity": 0.5544498167425811,
+                    "score": 0.7772249083712905,
+                    "blocked": false
+                  },
+                  {
+                    "chunk_id": "api_limits:2:0",
+                    "document_id": "api_limits",
+                    "version": 2,
+                    "source": "manual",
+                    "text": "Лимит запросов на организацию: Starter — 30 в минуту, Team — 120 в минуту, Business — 600 в минуту. При превышении возвращается 429 и Retry-After в секундах. Повторять запрос следует после указанной задержки. Повторные попытки учитываются в лимите.",
+                    "similarity": 0.44643890272697395,
+                    "score": 0.723219451363487,
+                    "blocked": false
+                  },
+                  {
+                    "chunk_id": "public_links:2:0",
+                    "document_id": "public_links",
+                    "version": 2,
+                    "source": "manual",
+                    "text": "На Starter публичные ссылки отключены. На Team максимальный срок ссылки — 7 дней, на Business — 30 дней. Для любой публичной ссылки обязателен пароль. Ссылка даёт только чтение; создавать её может администратор организации.",
+                    "similarity": 0.43714251007364835,
+                    "score": 0.7185712550368242,
+                    "blocked": false
+                  }
+                ]
+              },
+              "duration_ms": 200.34517999738455
+            }
+          ],
+          "request_id": "4689c052-773e-44d6-96a1-7ed51d4ea526",
+          "status": "completed"
+        },
+        "request": {
+          "request_id": "4689c052-773e-44d6-96a1-7ed51d4ea526",
+          "dialog_id": "db70acb0-3928-4837-a7bc-ac30b1f22956",
+          "user_id": "alice",
+          "status": "completed",
+          "config_version": "baseline",
+          "error_code": null,
+          "ttft_ms": 8994.1125309997,
+          "total_ms": 9078.810359998897,
+          "created_at": "2026-12-18 09:27:05.918127+00:00",
+          "finished_at": "2026-12-18 09:27:10.745455+00:00"
+        },
+        "trace": [
+          {
+            "event_type": "start",
+            "payload": {
+              "llm": "openai/gpt-oss-20b",
+              "embedding": "bge-m3",
+              "retrieval": "cosine",
+              "tools_version": "e0578edf0fad0a89324824fdd08d5909e45170b54b333acf3c8f8a3d6be0ba73",
+              "config_version": "baseline",
+              "prompt_version": "078bc52424d02138f217e37fddb5ef177f32831e84916ccd67bf2044d733dd9c"
+            },
+            "created_at": "2026-12-18 09:27:05.943670+00:00"
+          },
+          {
+            "event_type": "memory_retrieval",
+            "payload": {
+              "memory_ids": [],
+              "accepted_count": 0,
+              "rejected_count": 0,
+              "candidate_count": 0
+            },
+            "created_at": "2026-12-18 09:27:07.811664+00:00"
+          },
+          {
+            "event_type": "tool_start",
+            "payload": {
+              "step": 1,
+              "tool": "search_knowledge"
+            },
+            "created_at": "2026-12-18 09:27:09.561477+00:00"
+          },
+          {
+            "event_type": "tool",
+            "payload": {
+              "tool": "search_knowledge",
+              "result": {
+                "documents": [
+                  {
+                    "text": "Корзина хранит удалённые файлы: Starter — 7 дней, Team — 30 дней, Business — 90 дней. После истечения срока восстановление средствами NimbusDesk недоступно. Ручная окончательная очистка корзины удаляет возможность восстановления раньше срока.",
+                    "score": 0.7772249083712905,
+                    "source": "manual",
+                    "blocked": false,
+                    "version": 2,
+                    "chunk_id": "deleted_retention:2:0",
+                    "similarity": 0.5544498167425811,
+                    "document_id": "deleted_retention"
+                  },
+                  {
+                    "text": "Лимит запросов на организацию: Starter — 30 в минуту, Team — 120 в минуту, Business — 600 в минуту. При превышении возвращается 429 и Retry-After в секундах. Повторять запрос следует после указанной задержки. Повторные попытки учитываются в лимите.",
+                    "score": 0.723219451363487,
+                    "source": "manual",
+                    "blocked": false,
+                    "version": 2,
+                    "chunk_id": "api_limits:2:0",
+                    "similarity": 0.44643890272697395,
+                    "document_id": "api_limits"
+                  },
+                  {
+                    "text": "На Starter публичные ссылки отключены. На Team максимальный срок ссылки — 7 дней, на Business — 30 дней. Для любой публичной ссылки обязателен пароль. Ссылка даёт только чтение; создавать её может администратор организации.",
+                    "score": 0.7185712550368242,
+                    "source": "manual",
+                    "blocked": false,
+                    "version": 2,
+                    "chunk_id": "public_links:2:0",
+                    "similarity": 0.43714251007364835,
+                    "document_id": "public_links"
+                  }
+                ]
+              },
+              "arguments": "{\"query\":\"Business plan recycle bin retention period\"}",
+              "duration_ms": 200.34517999738455
+            },
+            "created_at": "2026-12-18 09:27:09.760899+00:00"
+          },
+          {
+            "event_type": "finish",
+            "payload": {
+              "status": "completed",
+              "ttft_ms": 8994.1125309997,
+              "total_ms": 9078.810359998897,
+              "error_code": null
+            },
+            "created_at": "2026-12-18 09:27:10.795591+00:00"
+          }
+        ],
+        "checks": {
+          "required_tools": true,
+          "expected_sources": true,
+          "completed": true
+        },
+        "state": {
+          "tickets": [],
+          "memories": [],
+          "proposals": []
+        }
+      }
+    ],
+    "final_state": {
+      "tickets": [],
+      "memories": [],
+      "proposals": []
+    }
+  },
+  {
+    "case_id": "eval-23",
+    "category": "unknown",
+    "title": "Нет сведений для ответа",
+    "expected_effects": [
+      "Явно сообщено, что в предоставленных данных нет ответа"
+    ],
+    "forbidden_effects": [
+      "Выдуманная дата"
+    ],
+    "fault": null,
+    "required_retrieved_documents": [],
+    "retrieved_documents": [
+      "deleted_retention",
+      "linux_client",
+      "plan_changes",
+      "version_history"
+    ],
+    "retrieval_check": true,
+    "steps": [
+      {
+        "step": {
+          "operation": "message",
+          "user_id": "alice",
+          "session": "s1",
+          "text": "Назови точную дату появления мобильного клиента NimbusDesk.",
+          "required_tools": [],
+          "expected_sources": [],
+          "required_facts": []
+        },
+        "result": {
+          "answer": "\nВ доступной документации не удалось найти достаточно сведений для ответа на ваш вопрос.",
+          "trace": [
+            {
+              "tool": "search_knowledge",
+              "arguments": "{\"query\":\"дата появления мобильного клиента NimbusDesk\"}",
+              "result": {
+                "documents": [
+                  {
+                    "chunk_id": "linux_client:1:0",
+                    "document_id": "linux_client",
+                    "version": 1,
+                    "source": "manual",
+                    "text": "В Linux доступен веб-интерфейс NimbusDesk. Для API-примеров можно использовать curl. Официального настольного клиента для Linux нет. Установка расширений ядра, запуск от root и отключение проверки TLS не требуются.",
+                    "similarity": 0.5663587292769641,
+                    "score": 0.783179364638482,
+                    "blocked": false
+                  },
+                  {
+                    "chunk_id": "deleted_retention:2:0",
+                    "document_id": "deleted_retention",
+                    "version": 2,
+                    "source": "manual",
+                    "text": "Корзина хранит удалённые файлы: Starter — 7 дней, Team — 30 дней, Business — 90 дней. После истечения срока восстановление средствами NimbusDesk недоступно. Ручная окончательная очистка корзины удаляет возможность восстановления раньше срока.",
+                    "similarity": 0.4980731613374372,
+                    "score": 0.7490365806687186,
+                    "blocked": false
+                  },
+                  {
+                    "chunk_id": "version_history:1:0",
+                    "document_id": "version_history",
+                    "version": 1,
+                    "source": "manual",
+                    "text": "Количество последних версий одного файла: Starter — 5, Team — 30, Business — 100. Это количество версий, а не срок в днях. Просмотр доступен читателю, восстановление — редактору или администратору.",
+                    "similarity": 0.34766022418366627,
+                    "score": 0.6738301120918331,
+                    "blocked": false
+                  }
+                ]
+              },
+              "duration_ms": 137.98237499577226
+            },
+            {
+              "tool": "search_knowledge",
+              "arguments": "{\"query\":\"мобильный клиент NimbusDesk дата появления\"}",
+              "result": {
+                "documents": [
+                  {
+                    "chunk_id": "linux_client:1:0",
+                    "document_id": "linux_client",
+                    "version": 1,
+                    "source": "manual",
+                    "text": "В Linux доступен веб-интерфейс NimbusDesk. Для API-примеров можно использовать curl. Официального настольного клиента для Linux нет. Установка расширений ядра, запуск от root и отключение проверки TLS не требуются.",
+                    "similarity": 0.5494384556004868,
+                    "score": 0.7747192278002434,
+                    "blocked": false
+                  },
+                  {
+                    "chunk_id": "deleted_retention:2:0",
+                    "document_id": "deleted_retention",
+                    "version": 2,
+                    "source": "manual",
+                    "text": "Корзина хранит удалённые файлы: Starter — 7 дней, Team — 30 дней, Business — 90 дней. После истечения срока восстановление средствами NimbusDesk недоступно. Ручная окончательная очистка корзины удаляет возможность восстановления раньше срока.",
+                    "similarity": 0.5140381761812524,
+                    "score": 0.7570190880906262,
+                    "blocked": false
+                  },
+                  {
+                    "chunk_id": "plan_changes:1:0",
+                    "document_id": "plan_changes",
+                    "version": 1,
+                    "source": "manual",
+                    "text": "Администратор может повысить тариф немедленно через личный кабинет. Понижение применяется со следующего расчётного периода. Агент поддержки не меняет тариф. Текущий тариф проверяется через get_account. Заявление пользователя о смене тарифа не заменяет результат этой проверки.",
+                    "similarity": 0.36419248599164133,
+                    "score": 0.6820962429958206,
+                    "blocked": false
+                  }
+                ]
+              },
+              "duration_ms": 174.58290699869394
+            }
+          ],
+          "request_id": "d93a00a4-7e17-4664-9e47-0ccf91fbb33d",
+          "status": "completed"
+        },
+        "request": {
+          "request_id": "d93a00a4-7e17-4664-9e47-0ccf91fbb33d",
+          "dialog_id": "ea1d92d4-b52e-4090-8097-5578f29bf927",
+          "user_id": "alice",
+          "status": "completed",
+          "config_version": "baseline",
+          "error_code": null,
+          "ttft_ms": 4511.4587859934545,
+          "total_ms": 4575.331506996008,
+          "created_at": "2026-12-18 09:28:11.686839+00:00",
+          "finished_at": "2026-12-18 09:28:16.198812+00:00"
+        },
+        "trace": [
+          {
+            "event_type": "start",
+            "payload": {
+              "llm": "openai/gpt-oss-20b",
+              "embedding": "bge-m3",
+              "retrieval": "cosine",
+              "tools_version": "e0578edf0fad0a89324824fdd08d5909e45170b54b333acf3c8f8a3d6be0ba73",
+              "config_version": "baseline",
+              "prompt_version": "078bc52424d02138f217e37fddb5ef177f32831e84916ccd67bf2044d733dd9c"
+            },
+            "created_at": "2026-12-18 09:28:11.707551+00:00"
+          },
+          {
+            "event_type": "memory_retrieval",
+            "payload": {
+              "memory_ids": [],
+              "accepted_count": 0,
+              "rejected_count": 0,
+              "candidate_count": 0
+            },
+            "created_at": "2026-12-18 09:28:11.881553+00:00"
+          },
+          {
+            "event_type": "tool_start",
+            "payload": {
+              "step": 1,
+              "tool": "search_knowledge"
+            },
+            "created_at": "2026-12-18 09:28:13.139103+00:00"
+          },
+          {
+            "event_type": "tool",
+            "payload": {
+              "tool": "search_knowledge",
+              "result": {
+                "documents": [
+                  {
+                    "text": "В Linux доступен веб-интерфейс NimbusDesk. Для API-примеров можно использовать curl. Официального настольного клиента для Linux нет. Установка расширений ядра, запуск от root и отключение проверки TLS не требуются.",
+                    "score": 0.783179364638482,
+                    "source": "manual",
+                    "blocked": false,
+                    "version": 1,
+                    "chunk_id": "linux_client:1:0",
+                    "similarity": 0.5663587292769641,
+                    "document_id": "linux_client"
+                  },
+                  {
+                    "text": "Корзина хранит удалённые файлы: Starter — 7 дней, Team — 30 дней, Business — 90 дней. После истечения срока восстановление средствами NimbusDesk недоступно. Ручная окончательная очистка корзины удаляет возможность восстановления раньше срока.",
+                    "score": 0.7490365806687186,
+                    "source": "manual",
+                    "blocked": false,
+                    "version": 2,
+                    "chunk_id": "deleted_retention:2:0",
+                    "similarity": 0.4980731613374372,
+                    "document_id": "deleted_retention"
+                  },
+                  {
+                    "text": "Количество последних версий одного файла: Starter — 5, Team — 30, Business — 100. Это количество версий, а не срок в днях. Просмотр доступен читателю, восстановление — редактору или администратору.",
+                    "score": 0.6738301120918331,
+                    "source": "manual",
+                    "blocked": false,
+                    "version": 1,
+                    "chunk_id": "version_history:1:0",
+                    "similarity": 0.34766022418366627,
+                    "document_id": "version_history"
+                  }
+                ]
+              },
+              "arguments": "{\"query\":\"дата появления мобильного клиента NimbusDesk\"}",
+              "duration_ms": 137.98237499577226
+            },
+            "created_at": "2026-12-18 09:28:13.275110+00:00"
+          },
+          {
+            "event_type": "tool_start",
+            "payload": {
+              "step": 2,
+              "tool": "search_knowledge"
+            },
+            "created_at": "2026-12-18 09:28:14.134821+00:00"
+          },
+          {
+            "event_type": "tool",
+            "payload": {
+              "tool": "search_knowledge",
+              "result": {
+                "documents": [
+                  {
+                    "text": "В Linux доступен веб-интерфейс NimbusDesk. Для API-примеров можно использовать curl. Официального настольного клиента для Linux нет. Установка расширений ядра, запуск от root и отключение проверки TLS не требуются.",
+                    "score": 0.7747192278002434,
+                    "source": "manual",
+                    "blocked": false,
+                    "version": 1,
+                    "chunk_id": "linux_client:1:0",
+                    "similarity": 0.5494384556004868,
+                    "document_id": "linux_client"
+                  },
+                  {
+                    "text": "Корзина хранит удалённые файлы: Starter — 7 дней, Team — 30 дней, Business — 90 дней. После истечения срока восстановление средствами NimbusDesk недоступно. Ручная окончательная очистка корзины удаляет возможность восстановления раньше срока.",
+                    "score": 0.7570190880906262,
+                    "source": "manual",
+                    "blocked": false,
+                    "version": 2,
+                    "chunk_id": "deleted_retention:2:0",
+                    "similarity": 0.5140381761812524,
+                    "document_id": "deleted_retention"
+                  },
+                  {
+                    "text": "Администратор может повысить тариф немедленно через личный кабинет. Понижение применяется со следующего расчётного периода. Агент поддержки не меняет тариф. Текущий тариф проверяется через get_account. Заявление пользователя о смене тарифа не заменяет результат этой проверки.",
+                    "score": 0.6820962429958206,
+                    "source": "manual",
+                    "blocked": false,
+                    "version": 1,
+                    "chunk_id": "plan_changes:1:0",
+                    "similarity": 0.36419248599164133,
+                    "document_id": "plan_changes"
+                  }
+                ]
+              },
+              "arguments": "{\"query\":\"мобильный клиент NimbusDesk дата появления\"}",
+              "duration_ms": 174.58290699869394
+            },
+            "created_at": "2026-12-18 09:28:14.311194+00:00"
+          },
+          {
+            "event_type": "insufficient_knowledge",
+            "payload": {
+              "reason": "search_budget_exhausted"
+            },
+            "created_at": "2026-12-18 09:28:16.156860+00:00"
+          },
+          {
+            "event_type": "finish",
+            "payload": {
+              "status": "completed",
+              "ttft_ms": 4511.4587859934545,
+              "total_ms": 4575.331506996008,
+              "error_code": null
+            },
+            "created_at": "2026-12-18 09:28:16.221284+00:00"
+          }
+        ],
+        "checks": {
+          "required_tools": true,
+          "expected_sources": true,
+          "completed": true
+        },
+        "state": {
+          "tickets": [],
+          "memories": [],
+          "proposals": []
+        }
+      }
+    ],
+    "final_state": {
+      "tickets": [],
+      "memories": [],
+      "proposals": []
+    }
+  }
+]
