@@ -29,7 +29,6 @@ def upsert(cur, table, rows, keys, update=True):
 
 def seed():
     state = json.loads((DATA_DIR / "service_state.json").read_text(encoding="utf-8"))
-    documents = [json.loads(line) for line in (DATA_DIR / "knowledge.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
     tickets = [{**ticket, "is_seed": True} for ticket in state["tickets"]]
 
     with get_connection() as conn, conn.cursor() as cur:
@@ -38,13 +37,9 @@ def seed():
         upsert(cur, "domain.service_statuses", state["service_statuses"], ["service_id", "region"])
         upsert(cur, "domain.tickets", tickets, ["ticket_id"], update=False)
 
-        cur.execute("update agent.documents set status = 'inactive' where status = 'current'")
-        upsert(cur, "agent.documents", documents, ["document_id", "version"])
-
     print("Seed completed successfully")
     for name in ("accounts", "identities", "service_statuses", "tickets"):
         print(f"{name}: {len(state[name])}")
-    print(f"documents: {len(documents)}")
 
 
 if __name__ == "__main__":

@@ -11,6 +11,10 @@ schema:
 
 seed:
 	docker compose run --rm --no-deps agent python -m nimbus.seed
+	$(MAKE) index
+
+index:
+	docker compose run --rm --no-deps agent python -m nimbus.agent.retrieval
 
 up:
 	docker compose up -d --build

@@ -5,6 +5,7 @@ from nimbus.config import load_config
 from nimbus.models import Models
 from nimbus.storage.db import get_connection
 import re
+from nimbus.seed import upsert
 
 def split_text(text, size, overlap):
     if not 0 <= overlap < size:
@@ -40,12 +41,19 @@ async def build_index(cfg):
         await models.embedding.close()
 
     rows = [(*c, cfg.model.embedding.name, str(v)) for c, v in zip(chunks, vectors)]
-    with get_connection() as conn:
-        conn.execute("delete from agent.chunks")
-        with conn.cursor() as cur:
-            cur.executemany("""
+    metadata = [{k: d[k] for k in ("document_id", "version", "title", "text", "scope", "tenant_id", "status", "source_kind")} for d in docs]
+
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute("select pg_advisory_xact_lock(731)")
+        cur.execute("update agent.documents set status = 'inactive' where status = 'current'")
+        upsert(cur, "agent.documents", metadata, ["document_id", "version"])
+        cur.execute("delete from agent.chunks")
+        cur.executemany("""
             insert into agent.chunks (chunk_id, document_id, version, source, text, content_hash, embedding_model, embedding)
-            values (%s, %s, %s, %s, %s, %s, %s, %s::vector)""", rows)
+            values (%s, %s, %s, %s, %s, %s, %s, %s::vector)
+        """, rows)
+
+    print("indexed documents:", len(docs))
     print("indexed chunks:", len(chunks))
 
 def lexical_score(query, text):
