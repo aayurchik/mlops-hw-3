@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from nimbus.auth import authenticate
 from nimbus.config import load_config
 from nimbus.models import Models
-from nimbus.agent.engine import process_request, confirm_proposal, deny_proposal
+from nimbus.agent.engine import process_request, process_confirmation, deny_proposal
 from nimbus.storage.state import save_memory, get_memories, delete_memory
 from nimbus.storage.db import get_connection
 import asyncio
@@ -149,8 +149,16 @@ def forget(memory_id: UUID, user: dict = Depends(authenticate)):
 
 
 @app.post("/dialogs/{dialog_id}/proposals/{proposal_id}/confirm")
-async def confirm(dialog_id: UUID, proposal_id: UUID, user: dict = Depends(authenticate)):
-    return await confirm_proposal(str(proposal_id), str(dialog_id), user, app.state.cfg)
+async def confirm(dialog_id: UUID, proposal_id: UUID, user=Depends(authenticate)):
+    try:
+        async with app.state.semaphore:
+            return await process_confirmation(str(proposal_id), str(dialog_id), user, app.state.cfg)
+    except PermissionError:
+        raise HTTPException(403, "dialog_access_denied")
+    except RuntimeError as e:
+        if str(e) == "dialog_busy":
+            raise HTTPException(409, "dialog_busy")
+        raise
 
 
 @app.post("/dialogs/{dialog_id}/proposals/{proposal_id}/deny")

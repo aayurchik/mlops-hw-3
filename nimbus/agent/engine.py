@@ -12,7 +12,8 @@ from nimbus.storage.db import get_connection
 from nimbus.storage.state import get_history, search_memory, start_request, complete_request, fail_request
 import asyncio
 import time
-from nimbus.storage.state import save_trace, save_metrics
+from nimbus.storage.state import save_trace, save_metrics, complete_action
+
 
 class ToolArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
@@ -63,7 +64,9 @@ async def execute_tool(name, arguments, user, cfg, models, dialog_id=None):
         return {"documents": rows}
 
     if name == "create_ticket":
-        return {"status": "confirmation_required", "proposal": args}
+        if not dialog_id:
+            return {"error": "dialog_required"}
+        return create_proposal(args, user, dialog_id, cfg)
 
     paths = {"get_account": "/account",
         "get_service_status": f"/services/{args.get('service_id', '')}",
@@ -171,7 +174,29 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None):
 
     return {"answer": "".join(parts), "trace": trace, "error": "step_limit"}
 
-async def confirm_proposal(proposal_id, dialog_id, user, cfg):
+def create_proposal(args, user, dialog_id, cfg):
+    proposal_id = str(uuid4())
+    payload_hash = hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+    with get_connection() as conn:
+        conn.execute("""
+            insert into agent.proposals
+            (proposal_id, dialog_id, user_id, payload, payload_hash, status, expires_at)
+            values (%s, %s, %s, %s, %s, 'pending', now() + %s * interval '1 second')
+        """, (proposal_id, dialog_id, user["user_id"], Jsonb(args), payload_hash,
+              cfg.runtime.confirmation_ttl_seconds))
+
+    return {"status": "confirmation_required", "proposal_id": proposal_id, "proposal": args}
+
+async def confirm_proposal(proposal_id, dialog_id, user, cfg, simulate_lost_response=False, request_id=None):
+    trace = []
+
+    def record(event, **payload):
+        item = {"event": event, **payload}
+        trace.append(item)
+        if request_id:
+            save_trace(request_id, event, payload)
+
     with get_connection() as conn:
         proposal = conn.execute("""
             select *, expires_at <= now() as expired
@@ -203,17 +228,37 @@ async def confirm_proposal(proposal_id, dialog_id, user, cfg):
 
     token = os.environ[f"TOKEN_{user['user_id'].upper()}"]
     headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": str(proposal_id)}
+    ticket_id = None
 
-    try:
-        async with httpx.AsyncClient(base_url=os.environ["DOMAIN_BASE_URL"], timeout=cfg.runtime.domain_timeout, headers=headers) as client:
-            response = await client.post("/tickets", json=payload)
+    async with httpx.AsyncClient(base_url=os.environ["DOMAIN_BASE_URL"], timeout=cfg.runtime.domain_timeout, headers=headers) as client:
+        for attempt in range(1, cfg.runtime.max_retries + 2):
+            record("ticket_attempt", attempt=attempt, proposal_id=str(proposal_id))
 
-        if response.status_code != 200:
-            return {"error": "ticket_creation_failed"}
+            try:
+                response = await client.post("/tickets", json=payload)
 
-        ticket_id = response.json()["ticket_id"]
-    except httpx.RequestError:
-        return {"error": "domain_unavailable", "retryable": True}
+                if response.status_code >= 500:
+                    raise httpx.RequestError("domain_server_error")
+
+                if response.status_code != 200:
+                    record("ticket_rejected", status_code=response.status_code)
+                    return {"error": "ticket_creation_failed", "trace": trace}
+
+                if simulate_lost_response and attempt == 1:
+                    record("response_lost", attempt=attempt)
+                    raise httpx.ReadError("simulated lost response")
+
+                ticket_id = response.json()["ticket_id"]
+                record("ticket_success", attempt=attempt, ticket_id=ticket_id)
+                break
+
+            except httpx.RequestError as e:
+                record("ticket_retryable_error", attempt=attempt, error=type(e).__name__)
+                if attempt <= cfg.runtime.max_retries:
+                    await asyncio.sleep(0.2 * attempt)
+
+    if ticket_id is None:
+        return {"error": "domain_unavailable", "retryable": True, "trace": trace}
 
     with get_connection() as conn:
         conn.execute("""
@@ -221,7 +266,7 @@ async def confirm_proposal(proposal_id, dialog_id, user, cfg):
             where proposal_id = %s
         """, (ticket_id, proposal_id))
 
-    return {"status": "executed", "ticket_id": ticket_id}
+    return {"status": "executed", "ticket_id": ticket_id, "trace": trace}
 
 def deny_proposal(proposal_id, dialog_id, user):
     with get_connection() as conn:
@@ -292,3 +337,29 @@ async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_s
         total_ms = (time.perf_counter() - started) * 1000
         save_metrics(request_id, ttft, total_ms)
         save_trace(request_id, "finish", {"ttft_ms": ttft, "total_ms": total_ms})
+
+async def process_confirmation(proposal_id, dialog_id, user, cfg, simulate_lost_response=False):
+    started = time.perf_counter()
+    user_id = user["user_id"]
+    request_id = start_request(dialog_id, user_id, cfg.version)
+    try:
+        save_trace(request_id, "start", {"operation": "confirm", "proposal_id": proposal_id, "config_version": cfg.version})
+        async with asyncio.timeout(cfg.runtime.max_request_seconds):
+            result = await confirm_proposal(proposal_id, dialog_id, user, cfg, simulate_lost_response=simulate_lost_response, request_id=request_id)
+        if result.get("error"):
+            fail_request(request_id, user_id, result["error"])
+        else:
+            complete_action(request_id, user_id)
+        return {**result, "request_id": request_id}
+    except asyncio.CancelledError:
+        fail_request(request_id, user_id, "request_cancelled", "cancelled")
+        raise
+    except Exception as e:
+        error = "request_timeout" if isinstance(e, TimeoutError) else "confirmation_error"
+        fail_request(request_id, user_id, error)
+        save_trace(request_id, "error", {"code": error})
+        return {"request_id": request_id, "error": error}
+    finally:
+        total_ms = (time.perf_counter() - started) * 1000
+        save_metrics(request_id, None, total_ms)
+        save_trace(request_id, "finish", {"ttft_ms": None, "total_ms": total_ms})

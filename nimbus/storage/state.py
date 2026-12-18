@@ -126,3 +126,7 @@ def save_metrics(request_id, ttft_ms, total_ms):
             update agent.requests set ttft_ms = %s, total_ms = %s
             where request_id = %s
         """, (ttft_ms, total_ms, request_id))
+
+def complete_action(request_id, user_id):
+    with get_connection() as conn:
+        conn.execute("update agent.requests set status = 'completed', finished_at = now() where request_id = %s and user_id = %s and status = 'running'", (request_id, user_id))

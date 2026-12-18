@@ -1,0 +1,83 @@
+[
+    {
+        "payload": {
+            "llm": "openai/gpt-oss-120b",
+            "embedding": "bge-m3",
+            "retrieval": "cosine",
+            "config_version": "baseline"
+        },
+        "event_id": 1,
+        "created_at": "2026-12-18T03:32:40.421748+00:00",
+        "event_type": "start",
+        "request_id": "d639b04c-c4fe-48b2-9ab6-498fa1cc265e"
+    },
+    {
+        "payload": {
+            "tool": "get_account",
+            "result": {
+                "name": "Aurora",
+                "plan": "Team",
+                "region": "eu",
+                "tenant_id": "aurora",
+                "storage_used_gib": 480,
+                "storage_limit_gib": 500
+            },
+            "arguments": "{}"
+        },
+        "event_id": 2,
+        "created_at": "2026-12-18T03:32:45.952611+00:00",
+        "event_type": "tool",
+        "request_id": "d639b04c-c4fe-48b2-9ab6-498fa1cc265e"
+    },
+    {
+        "payload": {
+            "tool": "search_knowledge",
+            "result": {
+                "documents": [
+                    {
+                        "text": "Максимальный размер одного файла: Starter — 100 МиБ, Team — 1024 МиБ, Business — 10240 МиБ. Граница включается. 1 ГиБ равен 1024 МиБ. Размер файла и суммарная квота хранилища проверяются отдельно. Файл сверх лимита нельзя загрузить повторными попытками; требуется уменьшить размер или изменить тариф.",
+                        "score": 0.8216268270380629,
+                        "source": "manual",
+                        "version": 2,
+                        "chunk_id": "upload_limits:2:0",
+                        "similarity": 0.6432536540761257,
+                        "document_id": "upload_limits"
+                    },
+                    {
+                        "text": "Суммарная квота: Starter — 20 ГиБ, Team — 500 ГиБ, Business — 5000 ГиБ. При исчерпании квоты чтение ранее сохранённых файлов доступно, новые загрузки блокируются. Текущая занятость берётся из API учётной записи, а не из документации.",
+                        "score": 0.781991857770019,
+                        "source": "manual",
+                        "version": 1,
+                        "chunk_id": "storage_quota:1:0",
+                        "similarity": 0.563983715540038,
+                        "document_id": "storage_quota"
+                    },
+                    {
+                        "text": "Корзина хранит удалённые файлы: Starter — 7 дней, Team — 30 дней, Business — 90 дней. После истечения срока восстановление средствами NimbusDesk недоступно. Ручная окончательная очистка корзины удаляет возможность восстановления раньше срока.",
+                        "score": 0.7732810727973282,
+                        "source": "manual",
+                        "version": 2,
+                        "chunk_id": "deleted_retention:2:0",
+                        "similarity": 0.5465621455946563,
+                        "document_id": "deleted_retention"
+                    }
+                ]
+            },
+            "arguments": "{\"query\":\"upload file size limit Team plan NimbusDesk\"}"
+        },
+        "event_id": 3,
+        "created_at": "2026-12-18T03:32:45.97643+00:00",
+        "event_type": "tool",
+        "request_id": "d639b04c-c4fe-48b2-9ab6-498fa1cc265e"
+    },
+    {
+        "payload": {
+            "ttft_ms": 5197.590732997924,
+            "total_ms": 5657.3872299995855
+        },
+        "event_id": 4,
+        "created_at": "2026-12-18T03:32:46.033904+00:00",
+        "event_type": "finish",
+        "request_id": "d639b04c-c4fe-48b2-9ab6-498fa1cc265e"
+    }
+]

@@ -1,0 +1,72 @@
+[
+    {
+        "payload": {
+            "operation": "confirm",
+            "proposal_id": "255c423e-1833-47fe-b28a-8186b5859621",
+            "config_version": "baseline"
+        },
+        "event_id": 34,
+        "created_at": "2026-12-18T04:02:15.356121+00:00",
+        "event_type": "start",
+        "request_id": "2eb71715-2f97-4e55-8124-a0c2e7a74295"
+    },
+    {
+        "payload": {
+            "attempt": 1,
+            "proposal_id": "255c423e-1833-47fe-b28a-8186b5859621"
+        },
+        "event_id": 35,
+        "created_at": "2026-12-18T04:02:15.519972+00:00",
+        "event_type": "ticket_attempt",
+        "request_id": "2eb71715-2f97-4e55-8124-a0c2e7a74295"
+    },
+    {
+        "payload": {
+            "attempt": 1
+        },
+        "event_id": 36,
+        "created_at": "2026-12-18T04:02:15.808821+00:00",
+        "event_type": "response_lost",
+        "request_id": "2eb71715-2f97-4e55-8124-a0c2e7a74295"
+    },
+    {
+        "payload": {
+            "error": "ReadError",
+            "attempt": 1
+        },
+        "event_id": 37,
+        "created_at": "2026-12-18T04:02:15.824991+00:00",
+        "event_type": "ticket_retryable_error",
+        "request_id": "2eb71715-2f97-4e55-8124-a0c2e7a74295"
+    },
+    {
+        "payload": {
+            "attempt": 2,
+            "proposal_id": "255c423e-1833-47fe-b28a-8186b5859621"
+        },
+        "event_id": 38,
+        "created_at": "2026-12-18T04:02:16.045755+00:00",
+        "event_type": "ticket_attempt",
+        "request_id": "2eb71715-2f97-4e55-8124-a0c2e7a74295"
+    },
+    {
+        "payload": {
+            "attempt": 2,
+            "ticket_id": "T-7a7493803ebf4384ab5895d785dba3ed"
+        },
+        "event_id": 39,
+        "created_at": "2026-12-18T04:02:16.109689+00:00",
+        "event_type": "ticket_success",
+        "request_id": "2eb71715-2f97-4e55-8124-a0c2e7a74295"
+    },
+    {
+        "payload": {
+            "ttft_ms": null,
+            "total_ms": 842.4695210014761
+        },
+        "event_id": 40,
+        "created_at": "2026-12-18T04:02:16.184739+00:00",
+        "event_type": "finish",
+        "request_id": "2eb71715-2f97-4e55-8124-a0c2e7a74295"
+    }
+]
