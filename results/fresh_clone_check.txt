@@ -1,0 +1,167 @@
+Cloning into '/tmp/tmp.Us5y8RzHnO/project'...
+done.
+#1 [internal] load local bake definitions
+#1 reading from stdin 979B done
+#1 DONE 0.0s
+
+#2 [agent internal] load build definition from Dockerfile
+#2 transferring dockerfile: 294B 0.0s done
+#2 DONE 0.0s
+
+#3 [domain internal] load metadata for docker.io/library/python:3.12.8-slim
+#3 ...
+
+#4 [auth] library/python:pull token for registry-1.docker.io
+#4 DONE 0.0s
+
+#5 [domain internal] load metadata for ghcr.io/astral-sh/uv:0.6.14
+#5 DONE 3.0s
+
+#3 [domain internal] load metadata for docker.io/library/python:3.12.8-slim
+#3 DONE 3.4s
+
+#6 [agent internal] load .dockerignore
+#6 transferring context: 142B done
+#6 DONE 0.0s
+
+#7 [domain] FROM ghcr.io/astral-sh/uv:0.6.14@sha256:3362a526af7eca2fcd8604e6a07e873fb6e4286d8837cb753503558ce1213664
+#7 resolve ghcr.io/astral-sh/uv:0.6.14@sha256:3362a526af7eca2fcd8604e6a07e873fb6e4286d8837cb753503558ce1213664 0.1s done
+#7 DONE 0.1s
+
+#8 [domain internal] load build context
+#8 transferring context: 285.72kB 0.0s done
+#8 DONE 0.1s
+
+#9 [domain stage-0 1/6] FROM docker.io/library/python:3.12.8-slim@sha256:2199a62885a12290dc9c5be3ca0681d367576ab7bf037da120e564723292a2f0
+#9 resolve docker.io/library/python:3.12.8-slim@sha256:2199a62885a12290dc9c5be3ca0681d367576ab7bf037da120e564723292a2f0 0.1s done
+#9 DONE 0.1s
+
+#10 [agent stage-0 3/6] WORKDIR /app
+#10 CACHED
+
+#11 [agent stage-0 2/6] COPY --from=ghcr.io/astral-sh/uv:0.6.14 /uv /uvx /bin/
+#11 CACHED
+
+#12 [agent stage-0 4/6] COPY pyproject.toml uv.lock ./
+#12 CACHED
+
+#13 [agent stage-0 5/6] RUN uv sync --locked
+#13 CACHED
+
+#11 [domain stage-0 2/6] COPY --from=ghcr.io/astral-sh/uv:0.6.14 /uv /uvx /bin/
+#11 CACHED
+
+#10 [domain stage-0 3/6] WORKDIR /app
+#10 CACHED
+
+#12 [domain stage-0 4/6] COPY pyproject.toml uv.lock ./
+#12 CACHED
+
+#13 [domain stage-0 5/6] RUN uv sync --locked
+#13 CACHED
+
+#14 [agent stage-0 6/6] COPY . .
+#14 DONE 0.1s
+
+#15 [agent] exporting to image
+#15 exporting layers
+#15 exporting layers 0.2s done
+#15 exporting manifest sha256:e656fefde8dced8ea4a5b6e46b95023343cc23fdbc0630b03e86bfeb981fb52d 0.0s done
+#15 exporting config sha256:e48dd98b6e21377540cb35d33474d0240ee061cb064d596680f263ecfc0fe14c 0.0s done
+#15 exporting attestation manifest sha256:6dc813d5797c02c4a69ee0ad36d6b2cb05ec51d12d864e863386c3425b764a95
+#15 exporting attestation manifest sha256:6dc813d5797c02c4a69ee0ad36d6b2cb05ec51d12d864e863386c3425b764a95 0.1s done
+#15 exporting manifest list sha256:7039ad61c11aa367ffb449b5a7c8285c381f56747bb290748a557deb14a2d30f 0.0s done
+#15 naming to docker.io/library/nimbusdesk-final-2137-agent:latest
+#15 naming to docker.io/library/nimbusdesk-final-2137-agent:latest 0.0s done
+#15 unpacking to docker.io/library/nimbusdesk-final-2137-agent:latest
+#15 unpacking to docker.io/library/nimbusdesk-final-2137-agent:latest 0.1s done
+#15 DONE 0.5s
+
+#16 [domain] exporting to image
+#16 exporting layers 0.2s done
+#16 exporting manifest sha256:ff6c78525b54fa03dcd18daa7be76e99c3c6ba48267edd51e4b30225178a5d64 0.0s done
+#16 exporting config sha256:af9ca2331e0e74b86729d3b6dbc71d785b6541fc3a974a845443dc2195ca6ab4 0.0s done
+#16 exporting attestation manifest sha256:1a79fa7147066edda8fdd5785808d49d92ceec3cc1a5f1fd0aae593909648507 0.1s done
+#16 exporting manifest list sha256:7839e3b900e28ad5407f720b9545543d369442064f0fe8c18d2b88ea26c227a2 0.0s done
+#16 naming to docker.io/library/nimbusdesk-final-2137-domain:latest done
+#16 unpacking to docker.io/library/nimbusdesk-final-2137-domain:latest 0.1s done
+#16 DONE 0.5s
+
+#17 [agent] resolving provenance for metadata file
+#17 DONE 0.0s
+
+#18 [domain] resolving provenance for metadata file
+#18 DONE 0.0s
+ nimbusdesk-final-2137-agent  Built
+ nimbusdesk-final-2137-domain  Built
+ Network nimbusdesk-final-2137_default  Creating
+ Network nimbusdesk-final-2137_default  Created
+ Volume nimbusdesk-final-2137_db_data  Creating
+ Volume nimbusdesk-final-2137_db_data  Created
+ Container nimbusdesk-final-2137-db-1  Creating
+ Container nimbusdesk-final-2137-db-1  Created
+ Container nimbusdesk-final-2137-db-1  Starting
+ Container nimbusdesk-final-2137-db-1  Started
+ Container nimbusdesk-final-2137-db-1  Waiting
+ Container nimbusdesk-final-2137-db-1  Healthy
+docker compose up -d --wait db
+ Container nimbusdesk-final-2137-db-1  Running
+ Container nimbusdesk-final-2137-db-1  Waiting
+ Container nimbusdesk-final-2137-db-1  Healthy
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U nimbus -d nimbusdesk < nimbus/storage/schema.sql
+CREATE EXTENSION
+CREATE SCHEMA
+CREATE SCHEMA
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+CREATE INDEX
+docker compose run --rm --no-deps agent python -m nimbus.seed
+Seed completed successfully
+accounts: 2
+identities: 4
+service_statuses: 6
+tickets: 3
+make index
+make[1]: Entering directory '/tmp/tmp.Us5y8RzHnO/project'
+docker compose run --rm --no-deps -e CONFIG=baseline agent python -m nimbus.agent.retrieval
+indexed documents: 27
+indexed chunks: 19
+make[1]: Leaving directory '/tmp/tmp.Us5y8RzHnO/project'
+ Container nimbusdesk-final-2137-db-1  Running
+ Container nimbusdesk-final-2137-domain-1  Creating
+ Container nimbusdesk-final-2137-domain-1  Created
+ Container nimbusdesk-final-2137-db-1  Waiting
+ Container nimbusdesk-final-2137-db-1  Healthy
+ Container nimbusdesk-final-2137-domain-1  Starting
+ Container nimbusdesk-final-2137-domain-1  Started
+{'status': 'ok'}
+PASS: final clean clone deployment
+7c0d6654351783bcea310e7d1e724d8a7614665c481a50936672303805572f69
+ Container nimbusdesk-final-2137-domain-1  Stopping
+ Container nimbusdesk-final-2137-domain-1  Stopped
+ Container nimbusdesk-final-2137-domain-1  Removing
+ Container nimbusdesk-final-2137-domain-1  Removed
+ Container nimbusdesk-final-2137-db-1  Stopping
+ Container nimbusdesk-final-2137-db-1  Stopped
+ Container nimbusdesk-final-2137-db-1  Removing
+ Container nimbusdesk-final-2137-db-1  Removed
+ Network nimbusdesk-final-2137_default  Removing
+ Volume nimbusdesk-final-2137_db_data  Removing
+ Volume nimbusdesk-final-2137_db_data  Removed
+ Network nimbusdesk-final-2137_default  Removed
