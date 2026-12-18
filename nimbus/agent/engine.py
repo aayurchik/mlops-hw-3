@@ -14,6 +14,7 @@ import asyncio
 import time
 from nimbus.storage.state import save_trace, save_metrics, complete_action
 from nimbus.storage.state import finish_trace
+from nimbus.storage.state import validate_memories
 
 
 class ToolArgs(BaseModel):
@@ -216,8 +217,17 @@ async def stream_completion(messages, cfg, models, on_text=None):
 async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, request_id=None):
     system = Path("prompts/system.txt").read_text(encoding="utf-8")
     history = get_history(dialog_id, user["user_id"]) if dialog_id else []
-    memories = await search_memory(text, user["user_id"], cfg, models)
-    memory_context = json.dumps([m["fact"] for m in memories], ensure_ascii=False)
+    candidates = await search_memory(text, user["user_id"], cfg, models)
+    memories = validate_memories(candidates, user["user_id"])
+    memory_context = json.dumps([{"key": m["memory_key"], "fact": m["fact"]} for m in memories], ensure_ascii=False)
+
+    if request_id:
+        save_trace(request_id, "memory_retrieval", {
+            "candidate_count": len(candidates),
+            "accepted_count": len(memories),
+            "rejected_count": len(candidates) - len(memories),
+            "memory_ids": [m["memory_id"] for m in memories]
+        })
 
     messages = [
         {"role": "system", "content": system},

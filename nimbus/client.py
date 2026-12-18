@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 from uuid import uuid5, NAMESPACE_URL
+from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
@@ -19,12 +20,16 @@ def main():
     chat.add_argument("text")
 
     remember = commands.add_parser("remember")
-    remember.add_argument("fact")
+    remember.add_argument("key_or_fact")
+    remember.add_argument("fact", nargs="?")
 
     commands.add_parser("memories")
 
     forget = commands.add_parser("forget")
     forget.add_argument("memory_id")
+
+    forget_key = commands.add_parser("forget-key")
+    forget_key.add_argument("memory_key")
 
     for name in ("confirm", "deny"):
         command = commands.add_parser(name)
@@ -55,11 +60,14 @@ def main():
             return
 
         if args.command == "remember":
-            response = client.post("/memories", json={"fact": args.fact})
+            payload = {"fact": args.key_or_fact} if args.fact is None else {"memory_key": args.key_or_fact, "fact": args.fact}
+            response = client.post("/memories", json=payload)
         elif args.command == "memories":
             response = client.get("/memories")
         elif args.command == "forget":
             response = client.delete(f"/memories/{args.memory_id}")
+        elif args.command == "forget-key":
+            response = client.delete(f"/memories/by-key/{quote(args.memory_key, safe='')}")
         else:
             response = client.post(f"/dialogs/{dialog_id}/proposals/{args.proposal_id}/{args.command}")
 

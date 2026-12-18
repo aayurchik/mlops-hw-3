@@ -68,24 +68,40 @@ def fail_request(request_id, user_id, error_code, status="failed"):
             where request_id = %s and user_id = %s and status = 'running'
         """, (status, error_code, request_id, user_id))
 
-async def save_memory(user_id, fact, cfg, models):
+async def save_memory(user_id, fact, cfg, models, memory_key=None):
     fact = fact.strip()
     if not fact or len(fact) > 2000:
         raise ValueError("invalid_fact")
+
+    if memory_key is not None:
+        memory_key = memory_key.strip()
+        if not memory_key or len(memory_key) > 128:
+            raise ValueError("invalid_memory_key")
+
     vector = (await models.embed([fact]))[0]
     memory_id = str(uuid4())
+
     with get_connection() as conn:
+        if memory_key is not None:
+            conn.execute("select pg_advisory_xact_lock(hashtext(%s), hashtext(%s))", (user_id, memory_key))
+            conn.execute("""
+                update agent.memories set deleted_at = now()
+                where user_id = %s and memory_key = %s and deleted_at is null
+            """, (user_id, memory_key))
+
         conn.execute("""
-            insert into agent.memories (memory_id, user_id, fact, embedding, embedding_model)
-            values (%s, %s, %s, %s::vector, %s)
-        """, (memory_id, user_id, fact, str(vector), cfg.model.embedding.name))
+            insert into agent.memories (memory_id, user_id, memory_key, fact, embedding, embedding_model)
+            values (%s, %s, %s, %s, %s::vector, %s)
+        """, (memory_id, user_id, memory_key, fact, str(vector), cfg.model.embedding.name))
+
     return memory_id
 
 
 def get_memories(user_id):
     with get_connection() as conn:
         return conn.execute("""
-            select memory_id::text, fact from agent.memories
+            select memory_id::text, memory_key, fact
+            from agent.memories
             where user_id = %s and deleted_at is null
             order by created_at
         """, (user_id,)).fetchall()
@@ -142,3 +158,32 @@ def finish_trace(request_id, ttft_ms, total_ms):
             insert into agent.traces (request_id, event_type, payload)
             values (%s, 'finish', %s)
         """, (request_id, Jsonb({"ttft_ms": ttft_ms, "total_ms": total_ms, **row})))
+
+def delete_memory_by_key(memory_key, user_id):
+    with get_connection() as conn:
+        conn.execute("select pg_advisory_xact_lock(hashtext(%s), hashtext(%s))", (user_id, memory_key))
+        row = conn.execute("""
+            update agent.memories set deleted_at = now()
+            where memory_key = %s and user_id = %s and deleted_at is null
+            returning memory_id
+        """, (memory_key, user_id)).fetchone()
+    return row is not None
+
+def validate_memories(candidates, user_id):
+    from uuid import UUID
+
+    if not candidates:
+        return []
+
+    ids = [UUID(str(m["memory_id"])) for m in candidates]
+
+    with get_connection() as conn:
+        rows = conn.execute("""
+            select memory_id::text as memory_id, memory_key, fact
+            from agent.memories
+            where memory_id = any(%s::uuid[])
+              and user_id = %s and deleted_at is null
+        """, (ids, user_id)).fetchall()
+
+    active = {m["memory_id"]: m for m in rows}
+    return [active[str(mid)] for mid in ids if str(mid) in active]

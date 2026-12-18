@@ -150,3 +150,10 @@ CREATE TABLE IF NOT EXISTS agent.traces (
 
 CREATE INDEX IF NOT EXISTS idx_traces_request
     ON agent.traces(request_id, event_id);
+
+alter table agent.memories
+    add column if not exists memory_key text;
+
+create unique index if not exists idx_active_memory_key
+    on agent.memories (user_id, memory_key)
+    where deleted_at is null and memory_key is not null;

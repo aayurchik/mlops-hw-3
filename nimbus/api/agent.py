@@ -15,6 +15,7 @@ from nimbus.storage.state import ensure_dialog
 import time
 from nimbus.storage.state import start_request, fail_request, save_metrics
 from nimbus.storage.state import finish_trace, save_trace
+from nimbus.storage.state import delete_memory_by_key
 
 @asynccontextmanager
 async def lifespan(app):
@@ -44,6 +45,7 @@ class ChatRequest(BaseModel):
 class MemoryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     fact: str = Field(min_length=1, max_length=2000)
+    memory_key: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 @app.get("/health")
@@ -147,8 +149,8 @@ async def chat(payload: ChatRequest, user: dict = Depends(authenticate)):
 
 @app.post("/memories")
 async def remember(payload: MemoryRequest, user: dict = Depends(authenticate)):
-    memory_id = await save_memory(user["user_id"], payload.fact, app.state.cfg, app.state.models)
-    return {"memory_id": memory_id}
+    memory_id = await save_memory(user["user_id"], payload.fact, app.state.cfg, app.state.models, memory_key=payload.memory_key)
+    return {"memory_id": memory_id, "memory_key": payload.memory_key}
 
 
 @app.get("/memories")
@@ -162,7 +164,12 @@ def forget(memory_id: UUID, user: dict = Depends(authenticate)):
         raise HTTPException(404, "memory_not_found")
     return {"status": "deleted"}
 
-
+@app.delete("/memories/by-key/{memory_key}")
+def forget_by_key(memory_key: str, user: dict = Depends(authenticate)):
+    if not delete_memory_by_key(memory_key, user["user_id"]):
+        raise HTTPException(404, "memory_not_found")
+    return {"status": "deleted"}
+    
 @app.post("/dialogs/{dialog_id}/proposals/{proposal_id}/confirm")
 async def confirm(dialog_id: UUID, proposal_id: UUID, user=Depends(authenticate)):
     started = time.perf_counter()
