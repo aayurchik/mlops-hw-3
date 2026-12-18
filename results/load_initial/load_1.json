@@ -1,0 +1,103 @@
+{
+  "summary": {
+    "config": "baseline",
+    "concurrency": 1,
+    "requests": 10,
+    "completed": 3,
+    "error_rate": 0.7,
+    "median_ttft_ms": 2578.00083300026,
+    "median_total_ms": 2916.261210000812
+  },
+  "requests": [
+    {
+      "index": 0,
+      "text": "Можно загрузить файл 800 МиБ на Team?",
+      "request_id": "bd2390d2-92ad-4dc7-bde2-3654a99a7b4e",
+      "status": "completed",
+      "ttft_ms": 2578.00083300026,
+      "total_ms": 2959.600820002379,
+      "error_code": null
+    },
+    {
+      "index": 1,
+      "text": "Сколько дней хранится корзина на Team?",
+      "request_id": "b2f0b9d4-8b42-4f17-9da4-4c77b993a512",
+      "status": "completed",
+      "ttft_ms": 2072.508661000029,
+      "total_ms": 2581.1416169999575,
+      "error_code": null
+    },
+    {
+      "index": 2,
+      "text": "Какой у нас сейчас действующий тариф?",
+      "request_id": "1600f781-ee1c-42c6-8ddf-50bf4e591276",
+      "status": "completed",
+      "ttft_ms": 2869.0909199976886,
+      "total_ms": 2916.261210000812,
+      "error_code": null
+    },
+    {
+      "index": 3,
+      "text": "Есть ли сейчас проблема с загрузкой?",
+      "request_id": "e03fedcc-388d-4493-8242-cc7de1b1e0bb",
+      "status": "failed",
+      "ttft_ms": null,
+      "total_ms": 636.6220790005173,
+      "error_code": "agent_error"
+    },
+    {
+      "index": 4,
+      "text": "Проверь статус моего обращения T100.",
+      "request_id": "137996e1-7862-4794-8cd3-20a067fa02f2",
+      "status": "failed",
+      "ttft_ms": null,
+      "total_ms": 631.1487840030168,
+      "error_code": "agent_error"
+    },
+    {
+      "index": 5,
+      "text": "Можно загрузить файл 800 МиБ на Team?",
+      "request_id": "3c33229f-46a9-42e4-9396-7df4b1554c6c",
+      "status": "failed",
+      "ttft_ms": null,
+      "total_ms": 749.8603770000045,
+      "error_code": "agent_error"
+    },
+    {
+      "index": 6,
+      "text": "Сколько дней хранится корзина на Team?",
+      "request_id": "2ee3ef77-757e-42d3-a8d9-f0a52e83a8c2",
+      "status": "failed",
+      "ttft_ms": null,
+      "total_ms": 635.630142998707,
+      "error_code": "agent_error"
+    },
+    {
+      "index": 7,
+      "text": "Какой у нас сейчас действующий тариф?",
+      "request_id": "9a3a6ebb-6c32-4760-87ef-e50169c183ef",
+      "status": "failed",
+      "ttft_ms": null,
+      "total_ms": 630.7304390029458,
+      "error_code": "agent_error"
+    },
+    {
+      "index": 8,
+      "text": "Есть ли сейчас проблема с загрузкой?",
+      "request_id": "3e27dbb9-334f-4255-9d85-4414217ca590",
+      "status": "failed",
+      "ttft_ms": null,
+      "total_ms": 636.4153529975738,
+      "error_code": "agent_error"
+    },
+    {
+      "index": 9,
+      "text": "Проверь статус моего обращения T100.",
+      "request_id": "01872f6c-6f6a-49c3-87f2-f83c4e7d54a5",
+      "status": "failed",
+      "ttft_ms": null,
+      "total_ms": 2044.7108059997845,
+      "error_code": "agent_error"
+    }
+  ]
+}

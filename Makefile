@@ -2,6 +2,9 @@
 CONFIG ?= baseline
 SPLIT ?= eval
 CONCURRENCY ?= 1
+PROMPT_PATH ?= prompts/system_v1.txt
+OUTPUT ?= results/$(CONFIG)/$(SPLIT).json
+COMPOSE ?= docker compose
 
 .PHONY: build db schema seed index up down logs health test test-db eval-db eval load validate release-check clean
 
@@ -53,10 +56,10 @@ eval-db: db
 > docker compose run --rm --no-deps -e POSTGRES_DB=nimbusdesk_eval agent python -m nimbus.agent.retrieval
 
 eval:
-> docker compose run --rm --no-deps --user "$$(id -u):$$(id -g)" -e POSTGRES_DB=nimbusdesk_eval -v "$(CURDIR)/results:/app/results" agent python -m nimbus.evaluate --config $(CONFIG) --split $(SPLIT)
+> docker compose run --rm --no-deps --user "$$(id -u):$$(id -g)" -e POSTGRES_DB=nimbusdesk_eval -v "$(CURDIR)/results:/app/results" -e PROMPT_PATH=$(PROMPT_PATH) agent python -m nimbus.evaluate --config $(CONFIG) --split $(SPLIT) --output $(OUTPUT)
 
 load:
-> docker compose run --rm --no-deps --user "$$(id -u):$$(id -g)" -e POSTGRES_DB=nimbusdesk_eval -v "$(CURDIR)/results:/app/results" agent python -m nimbus.evaluate --config $(CONFIG) --load $(CONCURRENCY)
+> $(COMPOSE) run --rm --no-deps --user "$$(id -u):$$(id -g)" -e POSTGRES_DB=nimbusdesk_eval -v "$(CURDIR)/results:/app/results" agent python -m nimbus.evaluate --config $(CONFIG) --load $(CONCURRENCY)
 
 validate:
 > python3 tools/validate_data.py

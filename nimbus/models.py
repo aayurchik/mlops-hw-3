@@ -4,7 +4,7 @@ from openai import AsyncOpenAI
 class Models:
     def __init__(self, cfg):
         self.cfg = cfg
-        self.llm = AsyncOpenAI(base_url=cfg.model.llm.base_url, api_key=cfg.model.llm.api_key, timeout=cfg.runtime.llm_timeout, max_retries=0)
+        self.llm = AsyncOpenAI(base_url=cfg.model.llm.base_url, api_key=cfg.model.llm.api_key, timeout=cfg.runtime.llm_timeout, max_retries=cfg.runtime.max_retries)
         self.embedding = AsyncOpenAI(base_url=cfg.model.embedding.base_url, api_key=cfg.model.embedding.api_key, timeout=cfg.runtime.embedding_timeout, max_retries=0)
 
     async def embed(self, texts):

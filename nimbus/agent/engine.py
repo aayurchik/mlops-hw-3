@@ -215,7 +215,7 @@ async def stream_completion(messages, cfg, models, on_text=None):
 
 
 async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, request_id=None):
-    system = Path("prompts/system.txt").read_text(encoding="utf-8")
+    system = Path(os.getenv("PROMPT_PATH", "prompts/system_v2.txt")).read_text(encoding="utf-8")
     history = get_history(dialog_id, user["user_id"]) if dialog_id else []
     candidates = await search_memory(text, user["user_id"], cfg, models)
     memories = validate_memories(candidates, user["user_id"])
@@ -413,7 +413,7 @@ async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_s
             "llm": cfg.model.llm.name,
             "embedding": cfg.model.embedding.name,
             "retrieval": cfg.retrieval.strategy,
-            "prompt_version": hashlib.sha256(Path("prompts/system.txt").read_bytes()).hexdigest(),
+            "prompt_version": hashlib.sha256(Path(os.getenv("PROMPT_PATH", "prompts/system_v2.txt")).read_bytes()).hexdigest(),
             "tools_version": hashlib.sha256(json.dumps(TOOLS, sort_keys=True).encode()).hexdigest()
         })
 

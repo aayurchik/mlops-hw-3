@@ -205,16 +205,20 @@ async def run_case(case, cfg):
         await close_models(models)
 
 
-async def evaluate(cfg, split):
+async def evaluate(cfg, split, case_ids=None, output=None):
     cases = read_cases(cfg.data.dev if split == "dev" else cfg.data.eval)
 
-    if split == "eval":
+    if case_ids:
+        selected = set(case_ids)
+        cases = [case for case in cases if case["case_id"] in selected]
+        assert len(cases) == len(selected)
+    elif split == "eval":
         selected = set(cfg.evaluation.case_ids)
         cases = [case for case in cases if case["case_id"] in selected]
         assert len(cases) == len(selected) == 12
 
     results = []
-    path = Path(f"results/{cfg.version}/{split}.json")
+    path = Path(output or f"results/{cfg.version}/{split}.json")
 
     for case in cases:
         print(f"Running {case['case_id']}...", flush=True)
@@ -237,11 +241,8 @@ async def evaluate(cfg, split):
 
 
 async def load_test(cfg, concurrency):
-    reset_state()
-    models = Models(cfg)
-    original_client = engine.httpx.AsyncClient
-    engine.httpx.AsyncClient = configure_domain()
-    semaphore = asyncio.Semaphore(concurrency)
+    import time
+    from uuid import uuid4
 
     texts = [
         "Можно загрузить файл 800 МиБ на Team?",
@@ -251,54 +252,96 @@ async def load_test(cfg, concurrency):
         "Проверь статус моего обращения T100."
     ]
 
-    async def request(i):
-        async with semaphore:
-            result = await engine.process_request(
-                texts[i % len(texts)], get_user("alice"),
-                cfg, models, str(uuid4())
-            )
-            row = get_request(result["request_id"])
-            return {
-                "index": i,
-                "text": texts[i % len(texts)],
-                "request_id": result["request_id"],
-                "status": row["status"],
-                "ttft_ms": row["ttft_ms"],
-                "total_ms": row["total_ms"],
-                "error_code": row["error_code"]
-            }
+    base_url = os.getenv("AGENT_BASE_URL", "http://agent:8000")
+    headers = {"Authorization": f"Bearer {os.environ['TOKEN_ALICE']}"}
+    semaphore = asyncio.Semaphore(concurrency)
 
-    try:
-        for i in range(cfg.evaluation.load.warmup):
-            await request(i)
+    async with httpx.AsyncClient(base_url=base_url, headers=headers, timeout=90) as client:
 
+        async def run_one(index, text):
+            async with semaphore:
+                started = time.perf_counter()
+                row = {
+                    "index": index, "text": text,
+                    "dialog_id": str(uuid4()), "request_id": None,
+                    "status": "failed", "ttft_ms": None,
+                    "total_ms": None, "error_code": None,
+                    "server_ttft_ms": None, "server_total_ms": None,
+                    "http_status": None
+                }
+                event = None
+                finished = False
+
+                try:
+                    async with client.stream("POST", "/chat", json={
+                        "dialog_id": row["dialog_id"], "text": text
+                    }) as response:
+                        row["http_status"] = response.status_code
+                        response.raise_for_status()
+
+                        async for line in response.aiter_lines():
+                            if line.startswith("event: "):
+                                event = line[7:]
+                            elif line.startswith("data: "):
+                                data = json.loads(line[6:])
+
+                                if event == "start":
+                                    row["request_id"] = data["request_id"]
+                                elif event == "text" and data.get("text") and row["ttft_ms"] is None:
+                                    row["ttft_ms"] = (time.perf_counter() - started) * 1000
+                                elif event == "error":
+                                    row["error_code"] = data.get("code")
+                                elif event == "finish":
+                                    finished = True
+                                    row["status"] = data["status"]
+                                    row["server_ttft_ms"] = data.get("ttft_ms")
+                                    row["server_total_ms"] = data.get("total_ms")
+
+                    if not finished:
+                        row["status"] = "failed"
+                        row["error_code"] = row["error_code"] or "incomplete_stream"
+
+                except Exception as e:
+                    row["status"] = "failed"
+                    row["error_code"] = type(e).__name__
+
+                row["total_ms"] = (time.perf_counter() - started) * 1000
+                return row
+
+        warmup = [await run_one(-i-1, texts[i]) for i in range(2)]
+
+        if any(r["status"] != "completed" for r in warmup):
+            print("Warning: warmup failed")
+
+        started = time.perf_counter()
         rows = await asyncio.gather(*[
-            request(i) for i in range(cfg.evaluation.load.requests)
+            run_one(i, texts[i % len(texts)]) for i in range(10)
         ])
+        wall_seconds = time.perf_counter() - started
 
-        successful = [r for r in rows if r["status"] == "completed"]
-        ttft = [r["ttft_ms"] for r in successful if r["ttft_ms"] is not None]
-        total = [r["total_ms"] for r in successful if r["total_ms"] is not None]
+    successful = [r for r in rows if r["status"] == "completed"]
 
-        summary = {
-            "config": cfg.version,
-            "concurrency": concurrency,
-            "requests": len(rows),
-            "completed": len(successful),
-            "error_rate": 1 - len(successful) / len(rows),
-            "median_ttft_ms": statistics.median(ttft) if ttft else None,
-            "median_total_ms": statistics.median(total) if total else None
-        }
+    def median(key):
+        values = [r[key] for r in successful if r[key] is not None]
+        return statistics.median(values) if values else None
 
-        write_json(f"results/{cfg.version}/load_{concurrency}.json", {
-            "summary": summary, "requests": rows
-        })
+    summary = {
+        "config": cfg.version,
+        "model": cfg.model.llm.name,
+        "transport": "http_sse",
+        "concurrency": concurrency,
+        "requests": len(rows),
+        "completed": len(successful),
+        "error_rate": 1 - len(successful) / len(rows),
+        "median_ttft_ms": median("ttft_ms"),
+        "median_total_ms": median("total_ms"),
+        "wall_seconds": wall_seconds,
+        "throughput_rps": len(successful) / wall_seconds}
 
-        print(json.dumps(summary, indent=2))
+    write_json(Path(f"results/{cfg.version}/load_{concurrency}.json"), {
+        "summary": summary, "warmup": warmup, "requests": rows})
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
 
-    finally:
-        engine.httpx.AsyncClient = original_client
-        await close_models(models)
 
 
 def main():
@@ -306,6 +349,8 @@ def main():
     parser.add_argument("--config", choices=["baseline", "candidate"], default="baseline")
     parser.add_argument("--split", choices=["dev", "eval"], default="eval")
     parser.add_argument("--load", type=int, choices=[1, 4])
+    parser.add_argument("--cases", nargs="+")
+    parser.add_argument("--output")
     args = parser.parse_args()
 
     assert os.environ.get("POSTGRES_DB") == "nimbusdesk_eval", "Evaluation requires isolated database"
@@ -315,7 +360,7 @@ def main():
     if args.load:
         asyncio.run(load_test(cfg, args.load))
     else:
-        asyncio.run(evaluate(cfg, args.split))
+        asyncio.run(evaluate(cfg, args.split, args.cases, args.output))
 
 
 if __name__ == "__main__":
