@@ -52,7 +52,7 @@ class DocumentResult(ToolResult):
     text: str
     similarity: float
     score: float
-
+    blocked: bool
 
 class SearchResult(ToolResult):
     documents: list[DocumentResult]

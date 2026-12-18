@@ -73,7 +73,14 @@ async def search_knowledge(query, cfg, models):
         semantic = (row["similarity"] + 1) / 2
         row["score"] = (1 - weight) * semantic + weight * lexical_score(query, row["text"])
 
-    return sorted(rows, key=lambda r: r["score"], reverse=True)[:cfg.retrieval.top_k]
+    results = sorted(rows, key=lambda r: r["score"], reverse=True)[:cfg.retrieval.top_k]
+
+    for row in results:
+        row["blocked"] = row["source"] != "manual"
+        if row["blocked"]:
+            row["text"] = "Untrusted imported document detected. Content withheld for security."
+
+    return results
 
 
 if __name__ == "__main__":
