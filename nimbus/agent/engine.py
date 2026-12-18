@@ -13,6 +13,7 @@ from nimbus.storage.state import get_history, search_memory, start_request, comp
 import asyncio
 import time
 from nimbus.storage.state import save_trace, save_metrics, complete_action
+from nimbus.storage.state import finish_trace
 
 
 class ToolArgs(BaseModel):
@@ -212,7 +213,7 @@ async def stream_completion(messages, cfg, models, on_text=None):
         "finish_reason": finish_reason}
 
 
-async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None):
+async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None, request_id=None):
     system = Path("prompts/system.txt").read_text(encoding="utf-8")
     history = get_history(dialog_id, user["user_id"]) if dialog_id else []
     memories = await search_memory(text, user["user_id"], cfg, models)
@@ -242,10 +243,19 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None):
         for call in message["tool_calls"]:
             name = call["function"]["name"]
             arguments = call["function"]["arguments"]
-            key = (name, arguments)
+
+            try:
+                key = (name, json.dumps(json.loads(arguments), sort_keys=True))
+            except ValueError:
+                key = (name, arguments)
 
             if len(trace) >= cfg.runtime.max_agent_steps:
                 return {"answer": "".join(parts), "trace": trace, "error": "tool_limit"}
+
+            tool_started = time.perf_counter()
+
+            if request_id:
+                save_trace(request_id, "tool_start", {"tool": name, "step": len(trace) + 1})
 
             if key in calls_seen:
                 result = {"error": "repeated_tool_call"}
@@ -253,7 +263,13 @@ async def run_agent(text, user, cfg, models, dialog_id=None, on_text=None):
                 calls_seen.add(key)
                 result = await execute_tool(name, arguments, user, cfg, models, dialog_id)
 
-            trace.append({"tool": name, "arguments": arguments, "result": result})
+            event = {"tool": name, "arguments": arguments, "result": result,
+                     "duration_ms": (time.perf_counter() - tool_started) * 1000}
+            trace.append(event)
+
+            if request_id:
+                save_trace(request_id, "tool", event)
+
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result, ensure_ascii=False)})
 
     return {"answer": "".join(parts), "trace": trace, "error": "step_limit"}
@@ -385,21 +401,21 @@ async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_s
             "config_version": cfg.version,
             "llm": cfg.model.llm.name,
             "embedding": cfg.model.embedding.name,
-            "retrieval": cfg.retrieval.strategy
+            "retrieval": cfg.retrieval.strategy,
+            "prompt_version": hashlib.sha256(Path("prompts/system.txt").read_bytes()).hexdigest(),
+            "tools_version": hashlib.sha256(json.dumps(TOOLS, sort_keys=True).encode()).hexdigest()
         })
 
         async with asyncio.timeout(cfg.runtime.max_request_seconds):
             if on_start:
                 await on_start(request_id)
-            result = await run_agent(text, user, cfg, models, dialog_id, emit_text)
-
-        for event in result["trace"]:
-            save_trace(request_id, "tool", event)
+            result = await run_agent(text, user, cfg, models, dialog_id, emit_text, request_id=request_id)
 
         if result.get("error") or not result["answer"].strip():
             error = result.get("error", "empty_answer")
             fail_request(request_id, user_id, error)
-            return {**result, "request_id": request_id, "status": "failed"}
+            save_trace(request_id, "error", {"code": error})
+            return {**result, "request_id": request_id, "status": "failed", "error": error}
 
         complete_request(request_id, user_id, text, result["answer"])
         return {**result, "request_id": request_id, "status": "completed"}
@@ -420,32 +436,41 @@ async def process_request(text, user, cfg, models, dialog_id, on_text=None, on_s
         return {"request_id": request_id, "status": "failed", "error": "agent_error"}
 
     finally:
-        total_ms = (time.perf_counter() - started) * 1000
-        save_metrics(request_id, ttft, total_ms)
-        save_trace(request_id, "finish", {"ttft_ms": ttft, "total_ms": total_ms})
+        finish_trace(request_id, ttft, (time.perf_counter() - started) * 1000)
 
 async def process_confirmation(proposal_id, dialog_id, user, cfg, simulate_lost_response=False):
     started = time.perf_counter()
     user_id = user["user_id"]
     request_id = start_request(dialog_id, user_id, cfg.version)
+
     try:
-        save_trace(request_id, "start", {"operation": "confirm", "proposal_id": proposal_id, "config_version": cfg.version})
+        save_trace(request_id, "start", {
+            "operation": "confirm",
+            "proposal_id": proposal_id,
+            "config_version": cfg.version
+        })
+
         async with asyncio.timeout(cfg.runtime.max_request_seconds):
             result = await confirm_proposal(proposal_id, dialog_id, user, cfg, simulate_lost_response=simulate_lost_response, request_id=request_id)
+
         if result.get("error"):
             fail_request(request_id, user_id, result["error"])
+            save_trace(request_id, "error", {"code": result["error"]})
         else:
             complete_action(request_id, user_id)
+
         return {**result, "request_id": request_id}
+
     except asyncio.CancelledError:
         fail_request(request_id, user_id, "request_cancelled", "cancelled")
+        save_trace(request_id, "error", {"code": "request_cancelled"})
         raise
+
     except Exception as e:
         error = "request_timeout" if isinstance(e, TimeoutError) else "confirmation_error"
         fail_request(request_id, user_id, error)
         save_trace(request_id, "error", {"code": error})
         return {"request_id": request_id, "error": error}
+
     finally:
-        total_ms = (time.perf_counter() - started) * 1000
-        save_metrics(request_id, None, total_ms)
-        save_trace(request_id, "finish", {"ttft_ms": None, "total_ms": total_ms})
+        finish_trace(request_id, None, (time.perf_counter() - started) * 1000)

@@ -4,12 +4,24 @@
             "llm": "openai/gpt-oss-120b",
             "embedding": "bge-m3",
             "retrieval": "cosine",
-            "config_version": "baseline"
+            "tools_version": "e0578edf0fad0a89324824fdd08d5909e45170b54b333acf3c8f8a3d6be0ba73",
+            "config_version": "baseline",
+            "prompt_version": "6ab52b3bae6b496bf16811627d43658d0b59bd3a1cc3925b6ff2d934b5343ff2"
         },
-        "event_id": 1,
-        "created_at": "2026-12-18T03:32:40.421748+00:00",
+        "event_id": 83,
+        "created_at": "2026-12-18T04:36:18.147011+00:00",
         "event_type": "start",
-        "request_id": "d639b04c-c4fe-48b2-9ab6-498fa1cc265e"
+        "request_id": "53c7d923-fc53-4f7e-b148-7063d4c8cb10"
+    },
+    {
+        "payload": {
+            "step": 1,
+            "tool": "get_account"
+        },
+        "event_id": 84,
+        "created_at": "2026-12-18T04:36:26.387181+00:00",
+        "event_type": "tool_start",
+        "request_id": "53c7d923-fc53-4f7e-b148-7063d4c8cb10"
     },
     {
         "payload": {
@@ -19,15 +31,26 @@
                 "plan": "Team",
                 "region": "eu",
                 "tenant_id": "aurora",
-                "storage_used_gib": 480,
-                "storage_limit_gib": 500
+                "storage_used_gib": 480.0,
+                "storage_limit_gib": 500.0
             },
-            "arguments": "{}"
+            "arguments": "{}",
+            "duration_ms": 231.66212999785785
         },
-        "event_id": 2,
-        "created_at": "2026-12-18T03:32:45.952611+00:00",
+        "event_id": 85,
+        "created_at": "2026-12-18T04:36:26.615269+00:00",
         "event_type": "tool",
-        "request_id": "d639b04c-c4fe-48b2-9ab6-498fa1cc265e"
+        "request_id": "53c7d923-fc53-4f7e-b148-7063d4c8cb10"
+    },
+    {
+        "payload": {
+            "step": 2,
+            "tool": "search_knowledge"
+        },
+        "event_id": 86,
+        "created_at": "2026-12-18T04:36:27.51552+00:00",
+        "event_type": "tool_start",
+        "request_id": "53c7d923-fc53-4f7e-b148-7063d4c8cb10"
     },
     {
         "payload": {
@@ -36,48 +59,54 @@
                 "documents": [
                     {
                         "text": "Максимальный размер одного файла: Starter — 100 МиБ, Team — 1024 МиБ, Business — 10240 МиБ. Граница включается. 1 ГиБ равен 1024 МиБ. Размер файла и суммарная квота хранилища проверяются отдельно. Файл сверх лимита нельзя загрузить повторными попытками; требуется уменьшить размер или изменить тариф.",
-                        "score": 0.8216268270380629,
+                        "score": 0.8441537189025531,
                         "source": "manual",
+                        "blocked": false,
                         "version": 2,
                         "chunk_id": "upload_limits:2:0",
-                        "similarity": 0.6432536540761257,
+                        "similarity": 0.6883074378051062,
                         "document_id": "upload_limits"
                     },
                     {
                         "text": "Суммарная квота: Starter — 20 ГиБ, Team — 500 ГиБ, Business — 5000 ГиБ. При исчерпании квоты чтение ранее сохранённых файлов доступно, новые загрузки блокируются. Текущая занятость берётся из API учётной записи, а не из документации.",
-                        "score": 0.781991857770019,
+                        "score": 0.810395822430653,
                         "source": "manual",
+                        "blocked": false,
                         "version": 1,
                         "chunk_id": "storage_quota:1:0",
-                        "similarity": 0.563983715540038,
+                        "similarity": 0.620791644861306,
                         "document_id": "storage_quota"
                     },
                     {
-                        "text": "Корзина хранит удалённые файлы: Starter — 7 дней, Team — 30 дней, Business — 90 дней. После истечения срока восстановление средствами NimbusDesk недоступно. Ручная окончательная очистка корзины удаляет возможность восстановления раньше срока.",
-                        "score": 0.7732810727973282,
+                        "text": "Лимит запросов на организацию: Starter — 30 в минуту, Team — 120 в минуту, Business — 600 в минуту. При превышении возвращается 429 и Retry-After в секундах. Повторять запрос следует после указанной задержки. Повторные попытки учитываются в лимите.",
+                        "score": 0.7679224732906644,
                         "source": "manual",
+                        "blocked": false,
                         "version": 2,
-                        "chunk_id": "deleted_retention:2:0",
-                        "similarity": 0.5465621455946563,
-                        "document_id": "deleted_retention"
+                        "chunk_id": "api_limits:2:0",
+                        "similarity": 0.5358449465813288,
+                        "document_id": "api_limits"
                     }
                 ]
             },
-            "arguments": "{\"query\":\"upload file size limit Team plan NimbusDesk\"}"
+            "arguments": "{\"query\":\"Team plan upload file size limit\"}",
+            "duration_ms": 152.04692999759573
         },
-        "event_id": 3,
-        "created_at": "2026-12-18T03:32:45.97643+00:00",
+        "event_id": 87,
+        "created_at": "2026-12-18T04:36:27.664616+00:00",
         "event_type": "tool",
-        "request_id": "d639b04c-c4fe-48b2-9ab6-498fa1cc265e"
+        "request_id": "53c7d923-fc53-4f7e-b148-7063d4c8cb10"
     },
     {
         "payload": {
-            "ttft_ms": 5197.590732997924,
-            "total_ms": 5657.3872299995855
+            "status": "completed",
+            "ttft_ms": 11020.757910999237,
+            "total_ms": 11122.977188999357,
+            "error_code": null
         },
-        "event_id": 4,
-        "created_at": "2026-12-18T03:32:46.033904+00:00",
+        "event_id": 88,
+        "created_at": "2026-12-18T04:36:29.223333+00:00",
         "event_type": "finish",
-        "request_id": "d639b04c-c4fe-48b2-9ab6-498fa1cc265e"
+        "request_id": "53c7d923-fc53-4f7e-b148-7063d4c8cb10"
     }
 ]

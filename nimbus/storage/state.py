@@ -130,3 +130,15 @@ def save_metrics(request_id, ttft_ms, total_ms):
 def complete_action(request_id, user_id):
     with get_connection() as conn:
         conn.execute("update agent.requests set status = 'completed', finished_at = now() where request_id = %s and user_id = %s and status = 'running'", (request_id, user_id))
+
+def finish_trace(request_id, ttft_ms, total_ms):
+    with get_connection() as conn:
+        row = conn.execute("""
+            update agent.requests set ttft_ms = %s, total_ms = %s
+            where request_id = %s returning status, error_code
+        """, (ttft_ms, total_ms, request_id)).fetchone()
+
+        conn.execute("""
+            insert into agent.traces (request_id, event_type, payload)
+            values (%s, 'finish', %s)
+        """, (request_id, Jsonb({"ttft_ms": ttft_ms, "total_ms": total_ms, **row})))
