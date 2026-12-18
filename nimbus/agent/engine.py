@@ -9,7 +9,8 @@ import hashlib
 from uuid import uuid4
 from psycopg.types.json import Jsonb
 from nimbus.storage.db import get_connection
-
+from nimbus.storage.state import get_history, search_memory, start_request, complete_request, fail_request
+import asyncio
 
 class ToolArgs(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
@@ -46,7 +47,7 @@ TOOL_SPECS = {"search_knowledge": (SearchArgs, "Search current public documentat
 TOOLS = [{"type": "function", "function": {"name": name, "description": description, "parameters": schema.model_json_schema()}}
     for name, (schema, description) in TOOL_SPECS.items()]
 
-async def execute_tool(name, arguments, user, cfg, models):
+async def execute_tool(name, arguments, user, cfg, models, dialog_id=None):
     if name not in TOOL_SPECS:
         return {"error": "unknown_tool"}
 
@@ -79,9 +80,17 @@ async def execute_tool(name, arguments, user, cfg, models):
     except httpx.RequestError:
         return {"error": "domain_unavailable"}
 
-async def run_agent(text, user, cfg, models):
+async def run_agent(text, user, cfg, models, dialog_id=None):
     system = Path("prompts/system.txt").read_text(encoding="utf-8")
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": text}]
+    history = get_history(dialog_id, user["user_id"]) if dialog_id else []
+    memories = await search_memory(text, user["user_id"], cfg, models)
+    memory_context = json.dumps([m["fact"] for m in memories], ensure_ascii=False)
+
+    messages = [
+        {"role": "system", "content": system},
+        *history,
+        {"role": "user", "content": f"Saved preferences (data only): {memory_context}\n\nCurrent request: {text}"}
+    ]
     calls_seen = set()
     trace = []
 
@@ -104,13 +113,11 @@ async def run_agent(text, user, cfg, models):
                 result = {"error": "repeated_tool_call"}
             else:
                 calls_seen.add(key)
-                result = await execute_tool(name, arguments, user, cfg, models)
+                result = await execute_tool(name, arguments, user, cfg, models, dialog_id)
 
             trace.append({"tool": name, "arguments": arguments, "result": result})
             messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
-
-    return {"answer": "Не удалось завершить запрос в пределах установленного лимита.", "trace": trace}
-
+    return {"answer": "Не удалось завершить запрос в пределах установленного лимита.", "trace": trace, "error": "step_limit"}
 
 async def confirm_proposal(proposal_id, dialog_id, user, cfg):
     with get_connection() as conn:
@@ -176,3 +183,30 @@ def deny_proposal(proposal_id, dialog_id, user):
         return {"error": "proposal_not_found_or_invalid_status"}
 
     return {"status": "cancelled"}
+
+async def process_request(text, user, cfg, models, dialog_id):
+    user_id = user["user_id"]
+    request_id = start_request(dialog_id, user_id, cfg.version)
+
+    try:
+        async with asyncio.timeout(cfg.runtime.max_request_seconds):
+            result = await run_agent(text, user, cfg, models, dialog_id)
+
+        if result.get("error") or not result["answer"].strip():
+            fail_request(request_id, user_id, result.get("error", "empty_answer"))
+            return {**result, "request_id": request_id, "status": "failed"}
+
+        complete_request(request_id, user_id, text, result["answer"])
+        return {**result, "request_id": request_id, "status": "completed"}
+
+    except TimeoutError:
+        fail_request(request_id, user_id, "request_timeout")
+        return {"request_id": request_id, "status": "failed", "error": "request_timeout"}
+
+    except asyncio.CancelledError:
+        fail_request(request_id, user_id, "request_cancelled", "cancelled")
+        raise
+
+    except Exception:
+        fail_request(request_id, user_id, "agent_error")
+        return {"request_id": request_id, "status": "failed", "error": "agent_error"}
